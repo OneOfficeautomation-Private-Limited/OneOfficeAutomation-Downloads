@@ -45,7 +45,7 @@ jobs:
       - name: Build from the GitHub releases
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run build:downloads
+        run: npm run build
       - name: Compare with the live site
         id: diff
         run: |

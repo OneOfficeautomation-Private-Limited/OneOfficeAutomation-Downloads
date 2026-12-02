@@ -7,6 +7,6 @@
   "scripts": {
     "build": "node src/build.mjs --out dist",
     "build:sample": "node src/build.mjs --out dist --sample",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   }
 }

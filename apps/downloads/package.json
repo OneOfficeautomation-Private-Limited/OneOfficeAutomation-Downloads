@@ -1,0 +1,12 @@
+{
+  "name": "@ooa-portals/downloads",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "downloads.oneofficeautomation.com: installation files with checksums from each release's signed manifest",
+  "scripts": {
+    "build": "node src/build.mjs --out dist",
+    "build:sample": "node src/build.mjs --out dist --sample",
+    "test": "node --test test/"
+  }
+}

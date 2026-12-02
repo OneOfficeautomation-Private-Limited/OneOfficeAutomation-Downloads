@@ -1,0 +1,104 @@
+name: Deploy downloads
+
+# Rebuilds downloads.oneofficeautomation.com from the customer repository's GitHub releases and puts it on the VPS.
+# Runs when its code changes, every hour (to pick up a new release), when a release script sends the
+# "release-published" event, or by hand. It deploys only when the built site differs from the live one.
+# To go back to an earlier version: Run workflow, choose "rollback".
+
+on:
+  push:
+    branches: [main]
+    paths: [apps/downloads/**, packages/brand/**, .github/workflows/deploy-downloads.yml]
+  schedule:
+    - cron: '17 * * * *'
+  repository_dispatch:
+    types: [release-published]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy, or roll back to an earlier release
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      release:
+        description: "Rollback only: the release to go back to (empty: the one before)"
+        required: false
+
+concurrency:
+  group: deploy-downloads
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_dispatch' || inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Tests
+        run: npm test --workspace apps/downloads
+      - name: Build from the GitHub releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run build:downloads
+      - name: Compare with the live site
+        id: diff
+        run: |
+          cd apps/downloads/dist
+          # latest.json carries the build time, so it is left out of the fingerprint
+          find . -type f ! -name latest.json ! -name build-id.txt | sort | xargs sha256sum | sha256sum | cut -c1-64 > build-id.txt
+          NEW="$(cat build-id.txt)"
+          LIVE="$(curl -fsS https://downloads.oneofficeautomation.com/build-id.txt 2>/dev/null || true)"
+          echo "new=$NEW live=${LIVE:-none}"
+          if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Package
+        if: steps.diff.outputs.same != 'true'
+        run: tar -czf release.tgz -C apps/downloads/dist .
+      - name: Set up SSH
+        if: steps.diff.outputs.same != 'true'
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+      - name: Upload and activate
+        if: steps.diff.outputs.same != 'true'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+          RELEASE: ${{ github.sha }}-${{ github.run_number }}
+        run: |
+          scp -i ~/.ssh/id_deploy -P "$PORT" -o BatchMode=yes release.tgz "$USER@$HOST:/srv/portals/downloads/incoming/$RELEASE.tgz"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" "/srv/portals/bin/deploy-static.sh downloads $RELEASE"
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+      - name: Roll back
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+          TARGET: ${{ inputs.release }}
+        run: |
+          case "$TARGET" in *[!A-Za-z0-9._-]*) echo "Bad release id" >&2; exit 2 ;; esac
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" "/srv/portals/bin/rollback-static.sh downloads $TARGET"

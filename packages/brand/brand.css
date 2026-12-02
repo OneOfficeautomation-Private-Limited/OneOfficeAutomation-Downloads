@@ -212,8 +212,8 @@ figure { margin: 0; } figcaption { font-size: 13px; color: var(--muted); padding
 .steps li::before { content: counter(step); display: inline-flex; width: 30px; height: 30px; border-radius: 8px; background: var(--white); color: var(--violet); font: 700 15px var(--display); align-items: center; justify-content: center; margin-bottom: 8px; }
 .steps li strong { display: block; font: 600 16px var(--display); margin-bottom: 2px; }
 .timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--line); }
-.timeline li { position: relative; padding: 0 0 18px 20px; }
-.timeline li::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--white); border: 2px solid var(--blue); }
+.timeline > li { position: relative; padding: 0 0 18px 20px; }
+.timeline > li::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--white); border: 2px solid var(--blue); }
 .empty { text-align: center; padding: 40px 20px; border: 1px dashed var(--edge); border-radius: var(--r-lg); color: var(--ink-2); background: var(--soft); }
 .empty .icon { margin-bottom: 10px; }
 .pager { display: flex; gap: 14px; align-items: center; margin-top: 14px; }

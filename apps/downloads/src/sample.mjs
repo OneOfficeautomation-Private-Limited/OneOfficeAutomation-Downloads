@@ -10,6 +10,16 @@ export function signManifest(version, files, privateKey) {
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
+/** Release text in the shape the Platform's scripts/publish-customer-release.ps1 writes: first line, notes, install, source. */
+function notes(v, preview) {
+  return [
+    preview ? `ONEOFFICEAUTOMATION ${v} preview, for sandbox One CommandCenter installations.` : `ONEOFFICEAUTOMATION ${v} for customers.`,
+    `**What's new in ${v}**\n- Example change one, with \`code\`\n- Example change two\n- Example change three: [a link](https://example.com/)`,
+    `**Install:** download ooa-setup-${v}.zip (Java included), unzip it and double-click Install.cmd. Then install your license.`,
+    'Built from oneofficeautomation@0000000 (sample).',
+  ].join('\n\n');
+}
+
 /** A fake GitHub API (fetch) with two general releases, one preview and one draft, plus the key that signed them. */
 export function sampleGitHub() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -28,7 +38,7 @@ export function sampleGitHub() {
     list.push({ id: mid, name: `ooa-${v}.manifest.json`, size: 900, browser_download_url: `https://github.com/example/releases/download/${tag}/ooa-${v}.manifest.json` });
     list.push({ id: id++, name: 'notes-extra.txt', size: 1200, browser_download_url: `https://github.com/example/releases/download/${tag}/notes-extra.txt` });
     return { tag_name: tag, name: `ONEOFFICEAUTOMATION ${v}${preview ? ' preview' : ''}`, draft, prerelease: preview, published_at: published,
-      body: `**What's new in ${v}**\n- Example change one\n- Example change two`, html_url: `https://github.com/example/releases/tag/${tag}`, assets: list };
+      body: notes(v, preview), html_url: `https://github.com/example/releases/tag/${tag}`, assets: list };
   };
   const releases = [
     release('v0.2.0', { published: '2026-11-20T09:00:00Z' }),

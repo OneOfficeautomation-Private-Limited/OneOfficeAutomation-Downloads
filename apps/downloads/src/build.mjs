@@ -2,15 +2,35 @@
 //   node src/build.mjs --out dist [--repo OWNER/NAME] [--sample]
 // Reads GITHUB_TOKEN when set (higher GitHub rate limit; not needed for the public customer repository).
 // Fails (exit 1) when GitHub cannot be read, so a failed run never replaces the live site with an empty page.
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicKey, VENDOR_PUBLIC_KEY } from './manifest.mjs';
 import { DEFAULT_REPO, fetchReleases } from './releases.mjs';
-import { allPage, indexPage, latestJson, notFoundPage, releasesJson, verifyPage } from './render.mjs';
+import { allPage, indexPage, latestJson, notFoundPage, releasesJson, SHOTS, verifyPage } from './render.mjs';
 import { sampleGitHub } from './sample.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const BRAND = resolve(here, '../../../packages/brand');
+
+/** Copies a folder with everything in it (fs.cp is still experimental on Node 20). */
+async function copyDir(from, to) {
+  await mkdir(to, { recursive: true });
+  for (const e of await readdir(from, { withFileTypes: true })) {
+    if (e.name.startsWith('.')) continue;
+    if (e.isDirectory()) await copyDir(join(from, e.name), join(to, e.name));
+    else if (e.isFile()) await copyFile(join(from, e.name), join(to, e.name));
+  }
+}
+
+/** Which product pictures are there (brand/shots/NAME.png). A missing folder or picture is fine: the page leaves it out. */
+export async function findShots(brandDir = BRAND) {
+  const found = new Set();
+  for (const name of SHOTS) {
+    try { if ((await stat(join(brandDir, 'brand', 'shots', `${name}.png`))).isFile()) found.add(name); } catch { /* not there yet */ }
+  }
+  return found;
+}
 
 function args(argv) {
   const o = {};
@@ -22,13 +42,17 @@ function args(argv) {
   return o;
 }
 
-export async function build({ out, repo = DEFAULT_REPO, sample = false, token, now = new Date() }) {
+export async function build({ out, repo = DEFAULT_REPO, sample = false, token, now = new Date(), brandDir = BRAND }) {
   const src = sample ? sampleGitHub() : { fetchImpl: fetch, key: publicKey(VENDOR_PUBLIC_KEY) };
   const releases = await fetchReleases({ repo, token, key: src.key, fetchImpl: src.fetchImpl });
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'releases'), { recursive: true });
-  await copyFile(resolve(here, '../../../packages/brand/brand.css'), join(out, 'brand.css'));
-  await writeFile(join(out, 'index.html'), indexPage(releases, { sample }));
+  // brand.css and its brand/ folder (logo, icons, fonts, product pictures) side by side, as brand.css expects.
+  await copyFile(join(brandDir, 'brand.css'), join(out, 'brand.css'));
+  await copyDir(join(brandDir, 'brand'), join(out, 'brand'));
+  await copyFile(resolve(here, '../static/downloads.css'), join(out, 'downloads.css'));
+  const shots = await findShots(brandDir);
+  await writeFile(join(out, 'index.html'), indexPage(releases, { sample, shots }));
   await writeFile(join(out, 'releases', 'index.html'), allPage(releases, { sample }));
   await writeFile(join(out, 'verify.html'), verifyPage());
   await writeFile(join(out, '404.html'), notFoundPage());

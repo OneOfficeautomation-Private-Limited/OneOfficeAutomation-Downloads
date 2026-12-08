@@ -38,4 +38,12 @@ and `templates-store.png` add an "Inside the product" row (up to three, loaded l
 The site runs no scripts (the Content-Security-Policy allows none), so a SHA-256 value is a box that selects whole on one
 click, ready to copy.
 
+## Sign-in gate
+
+While the portals are not open yet, downloads.oneofficeautomation.com can sit behind an owner-only sign-in: strangers see a "Coming soon" page
+at `/` and the browser's sign-in box everywhere else. It is off until the owner runs `gate.sh on` as root on the VPS.
+The files are in `deploy/vps/gate/`, the deploy workflow copies the page and the sign-in file to the server, and CI
+tests it with a real nginx. How it works, how to switch it on or off and how to change the password:
+[docs/SIGN-IN-GATE.md](docs/SIGN-IN-GATE.md).
+
 Setting it up on the server: [docs/SETUP.md](docs/SETUP.md).

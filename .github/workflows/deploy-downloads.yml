@@ -8,7 +8,7 @@ name: Deploy downloads
 on:
   push:
     branches: [main]
-    paths: [apps/downloads/**, packages/brand/**, .github/workflows/deploy-downloads.yml]
+    paths: [apps/downloads/**, packages/brand/**, deploy/vps/gate/**, .github/workflows/deploy-downloads.yml]
   schedule:
     - cron: '17 * * * *'
   repository_dispatch:
@@ -46,21 +46,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run build
-      - name: Compare with the live site
-        id: diff
-        run: |
-          cd apps/downloads/dist
-          # latest.json carries the build time, so it is left out of the fingerprint
-          find . -type f ! -name latest.json ! -name build-id.txt | sort | xargs sha256sum | sha256sum | cut -c1-64 > build-id.txt
-          NEW="$(cat build-id.txt)"
-          LIVE="$(curl -fsS https://downloads.oneofficeautomation.com/build-id.txt 2>/dev/null || true)"
-          echo "new=$NEW live=${LIVE:-none}"
-          if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
-      - name: Package
-        if: steps.diff.outputs.same != 'true'
-        run: tar -czf release.tgz -C apps/downloads/dist .
       - name: Set up SSH
-        if: steps.diff.outputs.same != 'true'
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
@@ -69,6 +55,24 @@ jobs:
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+      - name: Compare with the live site
+        id: diff
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          cd apps/downloads/dist
+          # latest.json carries the build time, so it is left out of the fingerprint
+          find . -type f ! -name latest.json ! -name build-id.txt | sort | xargs sha256sum | sha256sum | cut -c1-64 > build-id.txt
+          NEW="$(cat build-id.txt)"
+          # Read over SSH, not the public address: with the owner-only sign-in on, that answers 401.
+          LIVE="$(ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" 'cat /srv/portals/downloads/current/build-id.txt' 2>/dev/null || true)"
+          echo "new=$NEW live=${LIVE:-none}"
+          if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Package
+        if: steps.diff.outputs.same != 'true'
+        run: tar -czf release.tgz -C apps/downloads/dist .
       - name: Upload and activate
         if: steps.diff.outputs.same != 'true'
         env:
@@ -79,6 +83,14 @@ jobs:
         run: |
           scp -i ~/.ssh/id_deploy -P "$PORT" -o BatchMode=yes release.tgz "$USER@$HOST:/srv/portals/downloads/incoming/$RELEASE.tgz"
           ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" "/srv/portals/bin/deploy-static.sh downloads $RELEASE"
+      - name: Sign-in gate files
+        if: steps.diff.outputs.same != 'true'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+          GATE_HTPASSWD: ${{ secrets.PORTAL_GATE_HTPASSWD }}
+        run: bash deploy/vps/gate/sync-gate.sh
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'

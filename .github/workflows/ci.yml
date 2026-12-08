@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,4 +24,14 @@ jobs:
       - name: Sample build (no GitHub calls)
         run: npm run build:sample
       - name: Shell scripts parse
-        run: for f in deploy/*.sh deploy/vps/*.sh; do [ -f "$f" ] && bash -n "$f"; done
+        run: for f in deploy/*.sh deploy/vps/*.sh deploy/vps/gate/*.sh; do [ -f "$f" ] && bash -n "$f"; done
+
+  sign-in-gate:
+    # The owner-only sign-in (deploy/vps/gate) with a real nginx 1.24, the same as the server.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: nginx
+        run: command -v nginx || { sudo apt-get update -q && sudo apt-get install -y -q nginx; }
+      - name: Sign-in gate test
+        run: bash deploy/vps/gate/test-gate.sh

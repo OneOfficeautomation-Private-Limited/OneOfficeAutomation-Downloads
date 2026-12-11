@@ -23,8 +23,10 @@ jobs:
         run: npm test
       - name: Sample build (no GitHub calls)
         run: npm run build:sample
+      - name: Single sign-on service tests
+        run: node --test deploy/vps/sso-gate/test.mjs
       - name: Shell scripts parse
-        run: for f in deploy/*.sh deploy/vps/*.sh deploy/vps/gate/*.sh; do [ -f "$f" ] && bash -n "$f"; done
+        run: for f in deploy/*.sh deploy/vps/*.sh deploy/vps/gate/*.sh deploy/vps/sso-gate/*.sh; do [ -f "$f" ] && bash -n "$f"; done
 
   sign-in-gate:
     # The owner-only sign-in (deploy/vps/gate) with a real nginx 1.24, the same as the server.
@@ -35,3 +37,16 @@ jobs:
         run: command -v nginx || { sudo apt-get update -q && sudo apt-get install -y -q nginx; }
       - name: Sign-in gate test
         run: bash deploy/vps/gate/test-gate.sh
+
+  single-sign-on:
+    # Single sign-on in front of the site (deploy/vps/sso-gate) with a real nginx 1.24, the same as the server.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: nginx
+        run: command -v nginx || { sudo apt-get update -q && sudo apt-get install -y -q nginx; }
+      - name: Single sign-on test
+        run: bash deploy/vps/sso-gate/test-sso-gate.sh

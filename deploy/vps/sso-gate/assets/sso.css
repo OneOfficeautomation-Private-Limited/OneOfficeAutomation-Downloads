@@ -1,0 +1,30 @@
+/* The sign-in pages of a static portal (deploy/vps/sso-gate). Same look as the portals: white bar with the logo, navy
+   band, navy footer. Colours from packages/brand/brand.css; every text pair is above 4.5:1 (white on navy 13.6,
+   #C9D3F2 on navy 9.1, #8FB8FF on #172048 above 6.8, navy on white 13.6). No scripts, nothing from other sites. */
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url(/_sso/assets/fonts/poppins-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(/_sso/assets/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #1F2A5C; color: #C9D3F2;
+  font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.bar { background: #fff; border-bottom: 1px solid #DFE4F3; min-height: 72px; padding: 14px clamp(16px, 5vw, 64px);
+  display: flex; align-items: center; gap: 16px; }
+.bar img { height: 44px; width: auto; display: block; }
+.bar span { color: #1F2A5C; font: 600 20px/1 Poppins, system-ui, sans-serif; }
+.band { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  padding: 48px clamp(16px, 5vw, 64px); max-width: 860px; }
+h1 { margin: 0; color: #fff; font: 600 clamp(32px, 5vw, 48px)/1.1 Poppins, system-ui, sans-serif; }
+.band p { margin: 0; font-size: 18px; }
+.band a { color: #8FB8FF; }
+.note { background: #172048; border-left: 4px solid #8FB8FF; padding: 10px 14px; color: #fff; }
+.btn, button.btn { display: inline-block; background: #fff; color: #1F2A5C; border: 0; border-radius: 6px; padding: 12px 22px;
+  font: 600 16px/1.2 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.band a.btn { color: #1F2A5C; }
+.btn:hover, .btn:focus-visible { background: #DFE4F3; color: #1F2A5C; text-decoration: none; }
+.small { font-size: 15px !important; }
+.foot { background: #172048; min-height: 64px; padding: 10px clamp(16px, 5vw, 64px); display: flex; align-items: center;
+  justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+.foot a { color: #8FB8FF; font-weight: 500; text-decoration: none; padding: 12px 0; }
+a:hover, a:focus-visible { color: #fff; text-decoration: underline; }

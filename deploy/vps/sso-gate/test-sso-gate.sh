@@ -123,13 +123,15 @@ cat > "$W/bin/pm2" <<PM2
 #!/usr/bin/env bash
 case "\$1" in
   describe) [ -f "$W/svc.pid" ] && kill -0 "\$(cat "$W/svc.pid")" 2>/dev/null ;;
-  start) node --env-file="$W/srv/$APP/shared/sso.env" "\$2" >"$W/svc.log" 2>&1 & echo \$! > "$W/svc.pid" ;;
-  reload) kill "\$(cat "$W/svc.pid")"; sleep 0.3; node --env-file="$W/srv/$APP/shared/sso.env" "$W/srv/$APP/sso-gate/server.mjs" >>"$W/svc.log" 2>&1 & echo \$! > "$W/svc.pid" ;;
+  start) pm_exec_path="\$2" node --env-file="$W/srv/$APP/shared/sso.env" "$W/bin/wrapper.cjs" >"$W/svc.log" 2>&1 & echo \$! > "$W/svc.pid" ;;
+  reload) kill "\$(cat "$W/svc.pid")"; sleep 0.3; pm_exec_path="$W/srv/$APP/sso-gate/server.mjs" node --env-file="$W/srv/$APP/shared/sso.env" "$W/bin/wrapper.cjs" >>"$W/svc.log" 2>&1 & echo \$! > "$W/svc.pid" ;;
   delete) if [ -f "$W/svc.pid" ]; then kill "\$(cat "$W/svc.pid")"; rm -f "$W/svc.pid"; fi ;;
   save) ;;
 esac
 PM2
 chmod +x "$W/bin/pm2"
+# like PM2's ProcessContainerFork.js: argv[1] is the wrapper, the file to run is in pm_exec_path
+echo 'import(require("url").pathToFileURL(process.env.pm_exec_path).href);' > "$W/bin/wrapper.cjs"
 export PATH="$W/bin:$PATH"
 
 case "$APP" in docs) SPORT=3111 ;; downloads) SPORT=3112 ;; esac

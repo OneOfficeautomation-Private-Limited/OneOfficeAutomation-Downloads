@@ -7,7 +7,7 @@ import { readFileSync, rmSync, mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { configFromEnv, createService } from './server.mjs';
+import { configFromEnv, createService, isEntry } from './server.mjs';
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const sha = (s) => createHash('sha256').update(s).digest('base64url');
@@ -138,6 +138,14 @@ async function signIn(sub, claims, { next = '/latest/', b = browser(), edit } = 
 }
 const reader = (email, extra = {}) => ({ email, name: email.split('@')[0], ooa_portals: [{ portal: 'docs', role: 'member' }], ...extra });
 const due = () => { for (const s of Object.values(svc.store.st.sessions)) s.nextCheck = 0; };
+
+test('starts when run directly and when PM2 runs it (PM2 wraps the file)', () => {
+  const self = path.resolve('/srv/portals/docs/sso-gate/server.mjs');
+  assert.equal(isEntry(self, undefined, self), true);
+  assert.equal(isEntry('/usr/lib/node_modules/pm2/lib/ProcessContainerFork.js', self, self), true);
+  assert.equal(isEntry('/usr/lib/node_modules/pm2/lib/ProcessContainerFork.js', undefined, self), false);
+  assert.equal(isEntry(undefined, undefined, self), false);
+});
 
 test('settings: every value is needed', () => {
   assert.throws(() => configFromEnv({}), /SSO_PORTAL.*SSO_BASE_URL.*SSO_CLIENT_ID.*SSO_CLIENT_SECRET.*SSO_KEY/);

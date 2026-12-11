@@ -349,7 +349,9 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
 }
 
 // started directly (PM2): node --env-file=<settings file> server.mjs
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Started directly (node server.mjs) or by PM2, whose wrapper is argv[1] and which names the file in pm_exec_path.
+export const isEntry = (argv1, pmExecPath, self) => [pmExecPath, argv1].some((f) => f && path.resolve(f) === self);
+if (isEntry(process.argv[1], process.env.pm_exec_path, fileURLToPath(import.meta.url))) {
   const cfg = configFromEnv();
   const { server, store } = createService(cfg);
   server.listen(cfg.port, cfg.host, () => console.log(`sso for ${cfg.portal} on http://${cfg.host}:${cfg.port}, public address ${cfg.baseUrl}`));

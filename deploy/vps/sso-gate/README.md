@@ -39,7 +39,8 @@ are the identity contract (Platform repo, `docs/integration/identity-contract.md
 
 ## Settings file
 
-`/srv/portals/<app>/shared/sso.env`, owned by the deploy user, mode 600. Values only on the server:
+`/srv/portals/<app>/shared/sso.env`, owned by the deploy user, mode 600. Values only on the server. The static
+portals have no `shared` folder at first: `install -d -o deploy -g deploy -m 750 /srv/portals/<app>/shared`.
 
 ```
 SSO_PORTAL=docs

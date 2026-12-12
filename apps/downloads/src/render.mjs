@@ -8,6 +8,18 @@ import { byPlatform, kindOf, mainFile, PLATFORMS, PRODUCT } from './kinds.mjs';
 import { renderFrame } from '../../../packages/portal-frame/frame.mjs';
 import { applyList, hrefWith, listState, renderDetail, renderListPage } from '../../../packages/portal-frame/kit.mjs';
 import { makeT } from '../../../packages/portal-frame/text.mjs';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** ?v= on the stylesheet and script links: changes when their content changes, so a new release never shows with old cached CSS. */
+export const ASSET_V = (() => {
+  const h = createHash('sha256');
+  for (const f of ['../../../packages/brand/brand.css', '../../../packages/portal-frame/frame.css', '../../../packages/portal-frame/kit.css', '../static/downloads.css', '../../../packages/portal-frame/frame.js']) {
+    try { h.update(readFileSync(fileURLToPath(new URL(f, import.meta.url)))); } catch { /* not there: the others still count */ }
+  }
+  return h.digest('hex').slice(0, 10);
+})();
 
 export const SITE = {
   title: 'ONEOFFICEAUTOMATION downloads',
@@ -85,11 +97,11 @@ ${body}
 <meta name="description" content="${esc(description || 'Installation files for ONEOFFICEAUTOMATION with SHA-256 checksums from each release\'s signed manifest.')}">
 <link rel="icon" href="${root}brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${root}brand/apple-touch-icon.png">
-<link rel="stylesheet" href="${root}brand.css">
-<link rel="stylesheet" href="${root}frame/frame.css">
-<link rel="stylesheet" href="${root}frame/kit.css">
-<link rel="stylesheet" href="${root}downloads.css">
-<script src="${root}frame/frame.js"></script>
+<link rel="stylesheet" href="${root}brand.css?v=${ASSET_V}">
+<link rel="stylesheet" href="${root}frame/frame.css?v=${ASSET_V}">
+<link rel="stylesheet" href="${root}frame/kit.css?v=${ASSET_V}">
+<link rel="stylesheet" href="${root}downloads.css?v=${ASSET_V}">
+<script src="${root}frame/frame.js?v=${ASSET_V}"></script>
 ${scripts.map((src) => `<script src="${root}${src}" defer></script>
 `).join('')}</head><body class="framed">
 ${renderFrame({

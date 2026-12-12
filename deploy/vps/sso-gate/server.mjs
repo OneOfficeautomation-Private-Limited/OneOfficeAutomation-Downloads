@@ -86,6 +86,14 @@ export function configFromEnv(env = process.env) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+/** ?v= on the stylesheet and script links: changes when their content changes, so a new release never shows with old cached CSS. */
+const ASSET_V = (() => {
+  const h = createHash('sha256');
+  for (const f of [path.join(FRAME_DIR ?? '', 'frame.css'), path.join(FRAME_DIR ?? '', 'frame.js'), path.join(here, 'assets', 'gate.css')]) {
+    try { h.update(readFileSync(f)); } catch { /* the frame may be missing: the plain page is used */ }
+  }
+  return h.digest('hex').slice(0, 10);
+})();
 const token = (n = 32) => randomBytes(n).toString('base64url');
 const sameText = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 /** Where to go after signing in: a page of this site, never one of the sign-in addresses. */
@@ -144,7 +152,8 @@ export function createService(cfg, opt = {}) {
   /** A page in the portal frame: the side rail (welcome, More sites, language, fold), a card, and the site's few words. */
   const framed = (res, status, title, body, extra, { choices = [], aside = false } = {}) => {
     const p = aside ? (PITCH[cfg.portal] ?? {}) : {};
-    const words = p.title ? `<aside class="gate-aside"><h2>${esc(p.title)}</h2>${p.text ? `<p class="lead">${esc(p.text)}</p>` : ''}${(p.points ?? []).length ? `<ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</aside>` : '';
+    // the site's few words go below the card, in one centred column
+    const words = p.title ? `<section class="gate-aside"><span class="eyebrow">About ${esc(cfg.siteName)}</span><h2>${esc(p.title)}</h2>${p.text ? `<p class="lead">${esc(p.text)}</p>` : ''}${(p.points ?? []).length ? `<ul class="gate-points">${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</section>` : '';
     const content = `<main id="main" class="gate"><section class="gate-card"><h1>${esc(title)}</h1>
 ${body}${choices.length ? `<div class="gate-choices">${frame.signInButtons(choices, undefined, 'gate-btn')}</div>` : ''}${extra.after ?? ''}</section>${words}</main>`;
     const html = frame.renderFrame({
@@ -163,9 +172,9 @@ ${body}${choices.length ? `<div class="gate-choices">${frame.signInButtons(choic
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title)} · ${esc(cfg.siteName)}</title>
 <link rel="icon" href="/_sso/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/_sso/frame/frame.css">
-<link rel="stylesheet" href="/_sso/assets/gate.css">
-<script src="/_sso/frame/frame.js"></script>
+<link rel="stylesheet" href="/_sso/frame/frame.css?v=${ASSET_V}">
+<link rel="stylesheet" href="/_sso/assets/gate.css?v=${ASSET_V}">
+<script src="/_sso/frame/frame.js?v=${ASSET_V}"></script>
 </head>
 <body data-ooa-sso class="framed">
 ${html}
@@ -207,11 +216,11 @@ ${body}
   const registerLink = (next) => `${cfg.issuer}/signup?continue=${encodeURIComponent(`${cfg.baseUrl}${signInLink(next)}`)}&portal=${encodeURIComponent(cfg.portal)}`;
   const wall = (res, status, next, note = '') => page(res, status, `Sign in to ${cfg.siteName}`, `
 ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation.com account. One account works on every OneOfficeAutomation site.</p>`,
-  { after: cfg.open ? '' : `<p class="small">New here? Register, then ask for access to ${esc(cfg.siteName)}.</p>` },
+  { after: `<p class="small">Employee sign-in needs a staff account and two-step sign-in.${cfg.open ? '' : ` After registering, ask for access to ${esc(cfg.siteName)}.`}</p>` },
   { aside: true, choices: [
-    { kind: 'register', href: registerLink(next) },
     { kind: 'customer', href: signInLink(next) },
     { kind: 'employee', href: `${signInLink(next)}&as=staff` },
+    { kind: 'register', href: registerLink(next) },
   ] });
   const NOTES = {
     ended: 'Your sign-in ended (you signed out on oneofficeautomation.com, or your access was removed).',

@@ -105,8 +105,8 @@ table.files td:last-child { white-space: normal; }
 
 /* pages inside the shared frame (packages/portal-frame): content left beside the rail; the inner-page band is a white page
    heading (the frame's strip already shows where you are) */
-.framed .of-content.page { padding: 18px 24px 48px; margin: 0; max-width: var(--wrap); }
-.framed .of-main .wrap { margin: 0; max-width: var(--wrap); padding-inline: 24px; }
+.framed .of-content.page { padding: 24px 32px 48px; margin: 0; max-width: var(--wrap); }
+.framed .of-main .wrap { margin: 0; max-width: var(--wrap); padding-inline: 32px; }
 .framed .of-main .hero.slim { background: var(--white); color: var(--ink); border-bottom: 1px solid var(--line); }
 .framed .of-main .hero.slim .wrap { padding-top: 18px; padding-bottom: 14px; }
 .framed .of-main .hero.slim h1 { color: var(--ink); font-size: 22px; margin: 0 0 4px; }

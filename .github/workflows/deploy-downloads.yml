@@ -8,7 +8,7 @@ name: Deploy downloads
 on:
   push:
     branches: [main]
-    paths: [apps/downloads/**, packages/brand/**, deploy/vps/gate/**, deploy/vps/sso-gate/**, .github/workflows/deploy-downloads.yml]
+    paths: [apps/downloads/**, packages/brand/**, packages/portal-frame/**, deploy/vps/gate/**, deploy/vps/sso-gate/**, .github/workflows/deploy-downloads.yml]
   schedule:
     - cron: '17 * * * *'
   repository_dispatch:

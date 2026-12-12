@@ -51,6 +51,9 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   await copyFile(join(brandDir, 'brand.css'), join(out, 'brand.css'));
   await copyDir(join(brandDir, 'brand'), join(out, 'brand'));
   await copyFile(resolve(here, '../static/downloads.css'), join(out, 'downloads.css'));
+  // the shared frame's stylesheet and script (packages/portal-frame)
+  await mkdir(join(out, 'frame'), { recursive: true });
+  for (const f of ['frame.css', 'frame.js']) await copyFile(resolve(here, '../../../packages/portal-frame', f), join(out, 'frame', f));
   const shots = await findShots(brandDir);
   await writeFile(join(out, 'index.html'), indexPage(releases, { sample, shots }));
   await writeFile(join(out, 'releases', 'index.html'), allPage(releases, { sample }));

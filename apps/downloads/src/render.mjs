@@ -1,15 +1,13 @@
-// HTML and JSON for downloads.oneofficeautomation.com, in the portals' shared look (packages/brand, "look A").
-// Plain HTML and CSS, no scripts: the site's Content-Security-Policy allows none, so a SHA-256 value is a code box that
-// selects whole on one click (CSS user-select) instead of a copy button.
+// HTML and JSON for downloads.oneofficeautomation.com, in the portals' shared look (packages/brand, "look A") and the
+// shared frame (packages/portal-frame: the person at the top left, one tree, no links to another portal). The only
+// script is the frame's own (frame/frame.js); a SHA-256 value is a code box that selects whole on one click (CSS
+// user-select) instead of a copy button.
 import { byPlatform, kindOf, mainFile } from './kinds.mjs';
+import { renderFrame } from '../../../packages/portal-frame/frame.mjs';
 
 export const SITE = {
   title: 'ONEOFFICEAUTOMATION downloads',
   home: 'https://oneofficeautomation.com/',
-  docs: 'https://docs.oneofficeautomation.com/',
-  support: 'https://support.oneofficeautomation.com/',
-  store: 'https://store.oneofficeautomation.com/',
-  downloads: 'https://downloads.oneofficeautomation.com/',
 };
 
 /** Product pictures that may sit in packages/brand/brand/shots/ (1440 x 900 PNG). Each is shown only when it is there. */
@@ -58,16 +56,20 @@ const ICONS = {
 export const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ICONS.file}</svg>`;
 const icon = (name) => `<span class="icon">${svg(name)}</span>`;
 
+/** The site's tree in the shared frame (packages/portal-frame): its own pages only, no other portal. */
+export const TREE = [
+  { href: '/', label: 'Home' },
+  { group: 'Releases', items: [{ href: '/releases/', label: 'All releases' }] },
+  { group: 'Check', items: [{ href: '/verify.html', label: 'Verify a download' }] },
+];
+const PATHS = { home: '/', all: '/releases/', verify: '/verify.html' };
+
+/** A page in the shared frame. The person at the top left comes from the sign-in service (/_sso/me, read by frame.js). */
 function shell({ title, description, current, hero, body, root = '' }) {
-  const nav = [
-    ['Downloads', `${root}index.html`, 'home'],
-    ['All releases', `${root}releases/index.html`, 'all'],
-    ['Verify a download', `${root}verify.html`, 'verify'],
-    ['Docs', SITE.docs, null],
-    ['Support', SITE.support, null],
-    ['Store', SITE.store, null],
-  ];
-  const col = (head, links) => `<div><h2>${head}</h2><ul>${links.map(([t, u]) => `<li><a href="${u}">${t}</a></li>`).join('')}</ul></div>`;
+  const content = `${hero}
+<main id="main" class="wrap page of-content">
+${body}
+</main>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
@@ -75,29 +77,15 @@ function shell({ title, description, current, hero, body, root = '' }) {
 <link rel="icon" href="${root}brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${root}brand/apple-touch-icon.png">
 <link rel="stylesheet" href="${root}brand.css">
+<link rel="stylesheet" href="${root}frame/frame.css">
 <link rel="stylesheet" href="${root}downloads.css">
-</head><body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-header"><div class="wrap">
-<a class="logo" href="${root}index.html"><img src="${root}brand/logo.svg" alt="ONEOFFICEAUTOMATION" width="64" height="40"><span class="portal">Downloads</span></a>
-<nav class="site-nav" aria-label="Main">
-${nav.map(([t, u, id]) => `<a href="${u}"${id && id === current ? ' aria-current="page"' : ''}>${t}</a>`).join('\n')}
-</nav>
-<div class="site-actions"><a href="${SITE.home}">oneofficeautomation.com</a></div>
-</div></header>
-${hero}
-<main id="main" class="wrap page">
-${body}
-</main>
-<footer class="site-footer">
-<div class="wrap">
-<div><a class="logo-pill" href="${SITE.home}"><img src="${root}brand/logo.svg" alt="ONEOFFICEAUTOMATION" width="49" height="30"></a><p>Automation for every office.</p></div>
-${col('Product', [['Downloads', SITE.downloads], ['Docs', SITE.docs], ['Store', SITE.store]])}
-${col('Help', [['Support', SITE.support], ['Contact', 'https://oneofficeautomation.com/contact'], ['FAQs', 'https://oneofficeautomation.com/resources/faqs']])}
-${col('Company', [['About', 'https://oneofficeautomation.com/about'], ['Partners', 'https://oneofficeautomation.com/partners'], ['Trust', 'https://oneofficeautomation.com/trust']])}
-</div>
-<div class="legal"><div class="wrap"><span>© ONEOFFICEAUTOMATION</span><a href="https://oneofficeautomation.com/privacy">Privacy</a><a href="https://oneofficeautomation.com/terms">Terms</a></div></div>
-</footer>
+<script src="${root}frame/frame.js"></script>
+</head><body class="framed">
+${renderFrame({
+    portal: 'Downloads', home: '/', path: PATHS[current] ?? '/404', title: title.split(' · ')[0], tree: TREE,
+    userFrom: '/_sso/me', accountHref: `${SITE.home}account`, signOut: { href: '/_sso/signout' },
+    logoSrc: `${root}brand/logo.svg`, content,
+  })}
 </body></html>
 `;
 }
@@ -225,7 +213,7 @@ ${main ? `<div><dt>Main file</dt><dd class="mono">${esc(main.name)}</dd></div>` 
 function homeHero(r, shots) {
   if (!r) {
     return `<section class="hero"><div class="wrap"><div class="hero-text"><p class="eyebrow">Downloads</p><h1>Downloads</h1>
-<p class="lead">No releases are published yet. Read <a href="${SITE.docs}">the documentation</a> or ask <a href="${SITE.support}">support</a>.</p></div></div></section>`;
+<p class="lead">No releases are published yet. Come back soon.</p></div></div></section>`;
   }
   const main = mainFile(r.files);
   const v = versionOf(r);
@@ -255,13 +243,13 @@ function installSteps(r) {
     ? 'Unzip it and double-click <code>Install.cmd</code>. For a silent install, follow <code>README.txt</code> in the package.'
     : 'Unzip it and double-click <code>START-OOA.cmd</code>. Java 21 must be installed first.';
   return `<section class="section" aria-labelledby="steps">
-<div class="section-head"><h2 id="steps">Install in 3 steps</h2><a href="${SITE.docs}">Full installation guide</a></div>
+<div class="section-head"><h2 id="steps">Install in 3 steps</h2></div>
 <ol class="steps">
 <li><strong>Download</strong>Get <a href="${href(first.url)}">${esc(first.name)}</a> (${size(first.size)}).${setup ? ' Java is included.' : ''} <a href="verify.html">Verify it</a> before you install.</li>
 <li><strong>Unzip and run</strong>${run}</li>
 <li><strong>Install your licence</strong>Open Manage &gt; Licenses and add your licence file. Without one, a new install runs a 60-day evaluation.</li>
 </ol>
-<p class="muted">Installing on Linux, Docker or Kubernetes? Follow <a href="${SITE.docs}">the installation guide</a>.</p>
+<p class="muted">Installing on Linux, Docker or Kubernetes? The installation guide in the documentation covers each of them.</p>
 </section>\n`;
 }
 
@@ -286,12 +274,10 @@ function needCard(r) {
 
 function helpCard(root = '') {
   return `<section class="card soft" aria-labelledby="help">
-<h2 id="help">Guides and help</h2>
+<h2 id="help">More on this site</h2>
 <ul class="link-list">
-<li><a href="${SITE.docs}">Installation guide</a></li>
 <li><a href="${root}verify.html">Verify a download</a></li>
 <li><a href="${root}releases/index.html">All releases and earlier versions</a></li>
-<li><a href="${SITE.support}">Ask support</a></li>
 </ul>
 <h3>For scripts</h3>
 <p class="small">Machine-readable lists: <a href="${root}releases.json">releases.json</a> and <a href="${root}latest.json">latest.json</a>.</p>
@@ -424,7 +410,6 @@ export function notFoundPage() {
     ['download', 'Downloads', 'The latest release and its files.', `${root}index.html`],
     ['list', 'All releases', 'Every version, newest first.', `${root}releases/index.html`],
     ['shield', 'Verify a download', 'Check a file against the signed manifest.', `${root}verify.html`],
-    ['help', 'Support', 'Ask us for help.', SITE.support],
   ];
   const body = `<div class="cols-2">${tiles.map(([i, t, d, u]) => `<a class="tile" href="${u}">${icon(i)}<span><strong>${t}</strong><span class="desc">${d}</span></span></a>`).join('\n')}</div>`;
   return shell({ title: `Not found · ${SITE.title}`, current: null, hero, body, root });

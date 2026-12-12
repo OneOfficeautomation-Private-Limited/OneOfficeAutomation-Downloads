@@ -6,7 +6,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/render.mjs';
+import { ASSET_V, allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/render.mjs';
 import { byPlatform, mainFile } from '../src/kinds.mjs';
 import { build, findShots } from '../src/build.mjs';
 
@@ -46,7 +46,7 @@ test('home: hero with the version and the main file, cards with checksums, 3 ste
   assert.match(html, /60-day evaluation/);
   assert.match(html, /<li>one<\/li><li>two<\/li>/);
   assert.ok(!html.match(/id="changed"[\s\S]*?<\/section>/)[0].includes('download it.'), 'the install paragraph shows as steps, not as a change');
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="frame/frame.js">'], 'only the shared frame script');
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="frame/frame.js?v=${ASSET_V}">`], 'only the shared frame script');
 });
 
 test('a release without a valid signed manifest says so and shows no checksum', () => {
@@ -110,7 +110,7 @@ test('all releases: the first page is built; every row waits in a template for r
   assert.deepEqual(filters.map((x) => x.name), ['product', 'channel', 'line', 'platform']);
   assert.deepEqual(filters[1].options.map((o) => o.value), ['general', 'preview']);
   assert.equal(JSON.parse(unesc(box[2]))['kit.showing'], 'Showing {from}–{to} of {total}', 'the script gets its words from the page');
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="../frame/frame.js">', '<script src="../releases.js" defer>']);
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../frame/frame.js?v=${ASSET_V}">`, '<script src="../releases.js" defer>']);
 });
 
 test('the list filters offer only what the releases have; tags never climb out of /releases/', () => {
@@ -137,10 +137,10 @@ test('a release page: fields, what changed, files with checksums, newer and olde
   assert.match(html, /href="https:\/\/x\/ooa-setup-1.1.0.zip"/);
   assert.match(html, /<nav class="ok-prevnext"><a href="\/releases\/v1.0.0\/"><span>Newer release<\/span>ONEOFFICEAUTOMATION 1.0.0<\/a><a href="\/releases\/v1.2.0\/"><span>Older release<\/span>/);
   assert.match(html, /href="\.\.\/\.\.\/verify.html">Verify a download/);
-  assert.match(html, /href="\.\.\/\.\.\/frame\/kit.css"/);
+  assert.match(html, /href="\.\.\/\.\.\/frame\/kit.css\?v=[0-9a-f]{10}"/);
   assert.equal((html.match(/<h1[ >]/g) || []).length, 1);
   assert.ok(!/style=/.test(html));
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="../../frame/frame.js">']);
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../../frame/frame.js?v=${ASSET_V}">`]);
   assert.match(indexPage(many(4)), /href="releases\/v1.2.0\/"/, 'earlier versions on the home page open their own page');
 });
 
@@ -194,14 +194,14 @@ test('the shared frame: the person from the sign-in service, the tree with icons
     // the language menu (English only today), the rail drawn open (frame.js applies the ooa_rail cookie)
     assert.match(html, /<a role="menuitemradio" aria-checked="true" href="\?lang=en" lang="en" data-lang="en">English<svg/);
     assert.match(html, /<div class="ooa-frame" data-rail="open">/);
-    for (const css of ['frame/frame.css', 'frame/kit.css']) assert.match(html, new RegExp(`<link rel="stylesheet" href="[./]*${css}">`), css);
+    for (const css of ['frame/frame.css', 'frame/kit.css']) assert.match(html, new RegExp(`<link rel="stylesheet" href="[./]*${css}[?]v=${ASSET_V}">`), css);
     // only scripts from this site, no inline styles or scripts
     assert.ok(!/style=|<style|<script>/.test(html), 'no inline styles or scripts');
-    for (const m of html.matchAll(/<script([^>]*)>/g)) assert.match(m[1], /^ src="[./]*(frame\/frame|releases)\.js"( defer)?$/, 'scripts only from this site');
+    for (const m of html.matchAll(/<script([^>]*)>/g)) assert.match(m[1], /^ src="[./]*(frame\/frame|releases)\.js(\?v=[0-9a-f]{10})?"( defer)?$/, 'scripts only from this site');
   }
-  assert.match(notFoundPage(), /href="\/brand.css"/, '404 is served at any address, so its links start at the root');
-  assert.match(allPage([]), /href="\.\.\/brand.css"/);
-  assert.match(allPage([]), /src="\.\.\/frame\/frame.js"/);
+  assert.match(notFoundPage(), /href="\/brand.css\?v=/, '404 is served at any address, so its links start at the root');
+  assert.match(allPage([]), /href="\.\.\/brand.css\?v=/);
+  assert.match(allPage([]), /src="\.\.\/frame\/frame.js\?v=/);
 });
 
 test('frame.js shows the rail the way the ooa_rail cookie says (static pages are drawn open)', async () => {

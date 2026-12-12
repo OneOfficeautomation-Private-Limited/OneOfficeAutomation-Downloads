@@ -13,6 +13,7 @@
 //   /_sso/signout    a page with a Sign out button; the POST ends the session, revokes the token, goes on to .com
 //   /_sso/signed-out the page after signing out
 //   /_sso/assets/*   the page's look (logo, CSS, fonts)
+//   /_sso/me         who is signed in, for the shared portal frame (packages/portal-frame): { name, detail } or 401
 //   POST /api/sso/backchannel-logout   .com signs a person out (logout_token, by sid or sub)
 //
 // Settings (environment, from the settings file): SSO_PORTAL, SSO_SITE_NAME, SSO_BASE_URL, SSO_ISSUER, SSO_CLIENT_ID,
@@ -25,6 +26,17 @@ import { fileURLToPath } from 'node:url';
 import { seal, unseal, idpClient, checkIdToken, portalRole, b64urlSha, sec, LOGOUT_EVENT } from './oidc.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+/** Who the person is, for /_sso/me: name, company (partner company first) and role on this portal. */
+function personOf(c, portal) {
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const role = portalRole(c, portal);
+  return {
+    name: str(c.name, 200),
+    company: str(c.ooa_partner_org?.name, 200) || str(c.ooa_company, 200),
+    role: role === 'admin' ? 'Admin' : role ? 'Member' : '',
+  };
+}
 const CHECK_MS = 14 * 60000;
 const RETRY_MS = 60000;
 const UNREACHABLE_MS = 60 * 60000;
@@ -180,7 +192,7 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
       const chk = await checkIdToken(idp, cfg, body.id_token, { sub: s.sub });
       if (chk.problem) return end(key, chk.problem);
       if (!portalRole(chk.claims, cfg.portal)) { await idp.revoke(body.refresh_token); return end(key, 'no_access'); }
-      Object.assign(s, { refresh: seal(cfg.key, body.refresh_token), idToken: body.id_token, nextCheck: Date.now() + CHECK_MS, unreachableSince: null });
+      Object.assign(s, { refresh: seal(cfg.key, body.refresh_token), idToken: body.id_token, nextCheck: Date.now() + CHECK_MS, unreachableSince: null, ...personOf(chk.claims, cfg.portal) });
       store.save();
     } catch (e) {
       if (!e.unreachable) throw e;
@@ -210,6 +222,12 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
     if (p === '/_sso/wall') {
       const original = String(req.headers['x-original-uri'] ?? '/');
       return wall(res, original === '/' ? 200 : 401, original);
+    }
+    if (p === '/_sso/me' && method === 'GET') {
+      const s = await sessionOf(req);
+      const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+      if (!s) return json(401, { error: 'signed_out' });
+      return json(200, { name: s.name || s.email, detail: [s.company, s.role].filter(Boolean).join(' · ') });
     }
     if (p.startsWith('/_sso/assets/') && method === 'GET') {
       const name = p.slice('/_sso/assets/'.length);
@@ -273,7 +291,7 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
       if (!tok.body.refresh_token) return again('oneofficeautomation.com did not allow a lasting sign-in.');
       const t = token(32);
       st.sessions[sha256(t)] = {
-        sub: c.sub, sid: typeof c.sid === 'string' ? c.sid.slice(0, 100) : null, email: String(c.email).slice(0, 200),
+        sub: c.sub, sid: typeof c.sid === 'string' ? c.sid.slice(0, 100) : null, email: String(c.email).slice(0, 200), ...personOf(c, cfg.portal),
         refresh: seal(cfg.key, tok.body.refresh_token), idToken: tok.body.id_token,
         nextCheck: Date.now() + CHECK_MS, unreachableSince: null, at: Date.now(), usedAt: Date.now(),
       };

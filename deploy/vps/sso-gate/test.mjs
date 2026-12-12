@@ -179,6 +179,18 @@ test('with access: signed in, sent on to the page asked for; the check lets page
   for (const r of idp.refresh.keys()) assert.ok(!file.includes(r));
 });
 
+test('/_sso/me: who is signed in for the portal frame; 401 when signed out', async () => {
+  const b0 = browser();
+  const out = await b0.go('/_sso/me');
+  assert.equal(out.status, 401);
+  assert.equal(out.headers.get('cache-control'), 'no-store');
+  const { b } = await signIn('sub-me', reader('me@t.test', { name: 'Asha Rao', ooa_company: 'Brightwater', ooa_portals: [{ portal: 'docs', role: 'admin' }] }));
+  const me = await b.go('/_sso/me');
+  assert.equal(me.status, 200);
+  assert.match(me.headers.get('content-type'), /application\/json/);
+  assert.deepEqual(JSON.parse(me.text), { name: 'Asha Rao', detail: 'Brightwater · Admin' });
+});
+
 test('no access: the no-access page with the request link, no session, token revoked', async () => {
   const before = idp.revoked.length;
   const { b, done } = await signIn('sub-none', { email: 'none@t.test', ooa_portals: [{ portal: 'store', role: 'admin' }] });

@@ -46,7 +46,7 @@ test('home: hero with the version and the main file, cards with checksums, 3 ste
   assert.match(html, /60-day evaluation/);
   assert.match(html, /<li>one<\/li><li>two<\/li>/);
   assert.ok(!html.match(/id="changed"[\s\S]*?<\/section>/)[0].includes('download it.'), 'the install paragraph shows as steps, not as a change');
-  assert.ok(!html.includes('<script'), 'no scripts: the CSP allows none');
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="frame/frame.js">'], 'only the shared frame script');
 });
 
 test('a release without a valid signed manifest says so and shows no checksum', () => {
@@ -96,24 +96,23 @@ test('release notes: a safe subset of Markdown', () => {
   assert.ok(!h.includes('<img'));
 });
 
-test('the page frame: logo, nav, one heading 1, footer with the shared links', () => {
-  const pages = [[indexPage([rel([f('ooa-setup-1.0.0.zip')])]), 'Downloads'], [allPage([]), 'All releases'], [verifyPage(), 'Verify a download'], [notFoundPage(), null]];
+test('the shared frame: the person from the sign-in service, the own tree, one heading 1, no links to another portal', () => {
+  const pages = [[indexPage([rel([f('ooa-setup-1.0.0.zip')])]), 'Home'], [allPage([]), 'All releases'], [verifyPage(), 'Verify a download'], [notFoundPage(), null]];
   for (const [html, current] of pages) {
-    assert.match(html, /<a class="skip" href="#main">/);
-    assert.match(html, /<img src="[^"]*brand\/logo.svg" alt="ONEOFFICEAUTOMATION" width="64" height="40">/);
-    for (const t of ['Downloads', 'All releases', 'Verify a download', 'Docs', 'Support', 'Store']) assert.match(html, new RegExp(`<a href="[^"]+"[^>]*>${t}</a>`), t);
+    assert.match(html, /<a class="of-skip" href="#main">/);
+    assert.match(html, /<details class="of-user" data-me="\/_sso\/me">/);
+    assert.match(html, /href="\/_sso\/signout"/);
+    for (const t of ['Home', 'All releases', 'Verify a download']) assert.match(html, new RegExp(`<a class="of-item" href="[^"]+"[^>]*>${t}</a>`), t);
     if (current) assert.match(html, new RegExp(`aria-current="page">${current}</a>`));
     assert.equal((html.match(/<h1[ >]/g) || []).length, 1);
-    assert.match(html, /<main id="main" class="wrap page">/);
-    for (const u of ['https://downloads.oneofficeautomation.com/', 'https://docs.oneofficeautomation.com/', 'https://store.oneofficeautomation.com/',
-      'https://support.oneofficeautomation.com/', 'https://oneofficeautomation.com/contact', 'https://oneofficeautomation.com/resources/faqs',
-      'https://oneofficeautomation.com/about', 'https://oneofficeautomation.com/partners', 'https://oneofficeautomation.com/trust',
-      'https://oneofficeautomation.com/privacy', 'https://oneofficeautomation.com/terms']) assert.ok(html.includes(`href="${u}"`), u);
-    assert.match(html, /Automation for every office\./);
+    assert.match(html, /<main id="main" class="wrap page of-content">/);
+    const hosts = new Set([...html.matchAll(/href="https:\/\/([^/"]+)/g)].map((m) => m[1]));
+    for (const h of hosts) assert.ok(!h.endsWith('.oneofficeautomation.com'), `no link to another portal: ${h}`);
+    assert.ok(html.includes('href="https://oneofficeautomation.com/privacy"') && html.includes('href="https://oneofficeautomation.com/terms"'));
   }
   assert.match(notFoundPage(), /href="\/brand.css"/, '404 is served at any address, so its links start at the root');
   assert.match(allPage([]), /href="\.\.\/brand.css"/);
-  assert.match(verifyPage(), /<nav class="crumbs" aria-label="Breadcrumb">/);
+  assert.match(allPage([]), /src="\.\.\/frame\/frame.js"/);
 });
 
 test('the build copies brand.css with its brand folder, and shows product pictures only when they are there', async () => {

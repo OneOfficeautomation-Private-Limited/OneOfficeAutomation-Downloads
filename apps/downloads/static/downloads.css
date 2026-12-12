@@ -102,3 +102,16 @@ table.files td:last-child { white-space: normal; }
 /* brand.css draws the timeline dot on every li inside .timeline: keep it to the release entries */
 .timeline .rel li { position: static; padding: 0; }
 .timeline .rel li::before { content: none; }
+
+/* pages inside the shared frame (packages/portal-frame): content left beside the rail; the inner-page band is a white page
+   heading (the frame's strip already shows where you are) */
+.framed .of-content.page { padding: 18px 24px 48px; margin: 0; max-width: var(--wrap); }
+.framed .of-main .wrap { margin: 0; max-width: var(--wrap); padding-inline: 24px; }
+.framed .of-main .hero.slim { background: var(--white); color: var(--ink); border-bottom: 1px solid var(--line); }
+.framed .of-main .hero.slim .wrap { padding-top: 18px; padding-bottom: 14px; }
+.framed .of-main .hero.slim h1 { color: var(--ink); font-size: 22px; margin: 0 0 4px; }
+.framed .of-main .hero.slim .lead, .framed .of-main .hero.slim p { color: var(--ink-2); font-size: 14px; margin: 0; }
+.framed .of-main .hero.slim .crumbs { display: none; }
+.framed .of-main .hero.slim a:not(.btn) { color: var(--link); }
+.framed .of-main .hero.slim + .of-content.page { padding-top: 14px; }
+@media (max-width: 640px) { .framed .of-content.page, .framed .of-main .wrap { padding-inline: 16px; } }

@@ -3,20 +3,24 @@
 //   group:    install / check / other (the older three-way split)
 //   platform: which download card on the home page the file goes on (see PLATFORMS)
 //   main:     the file the big "Download" button points at when the release has it
+//   product:  the product the file belongs to (the releases list groups by it); the main product when not given
 const RULES = [
   { re: /^ooa-setup-.+\.zip$/i, group: 'install', platform: 'windows', order: 1, main: true, label: 'Setup package for Windows, Java 21 included' },
   { re: /^ooa-.+\.msi$/i, group: 'install', platform: 'windows', order: 2, label: 'Windows installer (MSI)' },
   { re: /^ooa-customer-.+\.zip$/i, group: 'install', platform: 'anyos', order: 1, label: 'Product without Java, for Linux or any OS (needs Java 21 installed)' },
-  { re: /studio/i, group: 'install', platform: 'addons', order: 1, label: 'Studio (desktop designer)' },
-  { re: /(extension|\.crx$|\.xpi$)/i, group: 'install', platform: 'addons', order: 2, label: 'Browser extension' },
-  { re: /docflow/i, group: 'install', platform: 'addons', order: 3, label: 'DocFlow document service' },
-  { re: /onechat/i, group: 'install', platform: 'addons', order: 4, label: 'OneChat assistant service' },
+  { re: /studio/i, group: 'install', platform: 'addons', order: 1, label: 'Studio (desktop designer)', product: 'Studio' },
+  { re: /(extension|\.crx$|\.xpi$)/i, group: 'install', platform: 'addons', order: 2, label: 'Browser extension', product: 'Browser extension' },
+  { re: /docflow/i, group: 'install', platform: 'addons', order: 3, label: 'DocFlow document service', product: 'DocFlow' },
+  { re: /onechat/i, group: 'install', platform: 'addons', order: 4, label: 'OneChat assistant service', product: 'OneChat' },
   { re: /(helm|chart).*\.tgz$/i, group: 'install', platform: 'containers', order: 1, label: 'Helm chart (Kubernetes)' },
   { re: /(docker|container|oci).*\.(tar|tar\.gz|tgz)$/i, group: 'install', platform: 'containers', order: 2, label: 'Container image (Docker)' },
   { re: /docs.*\.(zip|tgz)$/i, group: 'install', platform: 'docs', order: 1, label: 'Offline documentation' },
   { re: /\.manifest\.json$/i, group: 'check', platform: 'check', order: 1, label: 'Signed manifest (for ooa release verify)' },
   { re: /sbom.*\.json$/i, group: 'check', platform: 'check', order: 2, label: 'Software bill of materials (CycloneDX)' },
 ];
+
+/** The main product: every file that names no other product. */
+export const PRODUCT = 'ONEOFFICEAUTOMATION';
 
 export const GROUPS = [
   { id: 'install', title: 'Install' },
@@ -38,8 +42,8 @@ export const PLATFORMS = [
 const INSTALLABLE = new Set(['windows', 'anyos', 'containers', 'addons']);
 
 export function kindOf(name) {
-  for (const r of RULES) if (r.re.test(name)) return { group: r.group, platform: r.platform, order: r.order, main: Boolean(r.main), label: r.label };
-  return { group: 'other', platform: 'other', order: 99, main: false, label: '' };
+  for (const r of RULES) if (r.re.test(name)) return { group: r.group, platform: r.platform, order: r.order, main: Boolean(r.main), label: r.label, product: r.product || PRODUCT };
+  return { group: 'other', platform: 'other', order: 99, main: false, label: '', product: PRODUCT };
 }
 
 /** The release's files on their cards, [{platform, files}], in PLATFORMS order. Empty cards are left out; no file is ever added. */

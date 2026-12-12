@@ -115,3 +115,12 @@ table.files td:last-child { white-space: normal; }
 .framed .of-main .hero.slim a:not(.btn) { color: var(--link); }
 .framed .of-main .hero.slim + .of-content.page { padding-top: 14px; }
 @media (max-width: 640px) { .framed .of-content.page, .framed .of-main .wrap { padding-inline: 16px; } }
+
+/* the releases list (page kit): a file's name, its label and its SHA-256 stacked in one cell */
+.dl-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.dl-cell > a { overflow-wrap: anywhere; }
+.dl-cell .mono { font-size: 12px; overflow-wrap: anywhere; }
+.dl-cell .sha-value { font-size: 11px; overflow-wrap: anywhere; word-break: break-all; }
+.ok-table time { white-space: nowrap; }
+.dl-get { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
+.dl-get svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

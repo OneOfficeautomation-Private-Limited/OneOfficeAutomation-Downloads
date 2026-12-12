@@ -51,6 +51,7 @@ export function configFromEnv(env = process.env) {
   const c = {
     portal: env.SSO_PORTAL || '',
     siteName: env.SSO_SITE_NAME || env.SSO_PORTAL || 'this site',
+    open: String(env.SSO_OPEN ?? 'on').toLowerCase() !== 'off', // anyone with a .com account may open it (docs, downloads)
     baseUrl: (env.SSO_BASE_URL || '').replace(/\/+$/, ''),
     issuer: (env.SSO_ISSUER || 'https://oneofficeautomation.com').replace(/\/+$/, ''),
     clientId: env.SSO_CLIENT_ID || '',
@@ -157,10 +158,14 @@ ${body}
   const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 
   const signInLink = (next) => `/_sso/signin?next=${encodeURIComponent(safeNext(next))}`;
+  // signed out: Register (on .com, then back here) / Customer or partner sign in / Employee sign in (two steps, staff)
+  const registerLink = (next) => `${cfg.issuer}/signup?continue=${encodeURIComponent(`${cfg.baseUrl}${signInLink(next)}`)}&portal=${encodeURIComponent(cfg.portal)}`;
   const wall = (res, status, next, note = '') => page(res, status, `Sign in to ${cfg.siteName}`, `
-${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open to people with access. Sign in with your oneofficeautomation.com account.</p>
-<p><a class="btn" href="${esc(signInLink(next))}">Sign in with OneOfficeAutomation</a></p>
-<p class="small">No account yet? <a href="${esc(cfg.issuer)}/signup">Create one on oneofficeautomation.com</a>, then ask for access to ${esc(cfg.siteName)}.</p>`);
+${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${cfg.open ? `${esc(cfg.siteName)} is open to everyone with a oneofficeautomation.com account.` : `${esc(cfg.siteName)} is open to people with access.`} One account works on every OneOfficeAutomation site.</p>
+<p class="choices"><a class="btn" href="${esc(registerLink(next))}">Register</a>
+<a class="btn line" href="${esc(signInLink(next))}">Customer or partner sign in</a>
+<a class="btn line" href="${esc(`${signInLink(next)}&as=staff`)}">Employee sign in</a></p>
+${cfg.open ? '' : `<p class="small">After registering, ask for access to ${esc(cfg.siteName)}.</p>`}`);
   const NOTES = {
     ended: 'Your sign-in ended (you signed out on oneofficeautomation.com, or your access was removed).',
     unreachable: 'oneofficeautomation.com could not be reached for an hour, so you were signed out. Try again.',
@@ -244,13 +249,14 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
       const why = NOTES[url.searchParams.get('ended') ?? ''];
       if (why) return wall(res, 200, next, why);
       const bind = token(24); const state = token(24); const nonce = token(24); const verifier = token(48);
-      st.logins[sha256(state)] = { bind: sha256(bind), nonce, verifier, next, at: Date.now() };
+      const asStaff = url.searchParams.get('as') === 'staff';
+      st.logins[sha256(state)] = { bind: sha256(bind), nonce, verifier, next, asStaff, at: Date.now() };
       store.prune();
       let to;
       try {
         to = await idp.authorizeUrl({
           client_id: cfg.clientId, redirect_uri: `${cfg.baseUrl}/_sso/callback`, response_type: 'code', scope: SCOPE, state, nonce,
-          code_challenge: b64urlSha(verifier), code_challenge_method: 'S256',
+          code_challenge: b64urlSha(verifier), code_challenge_method: 'S256', ...(asStaff ? { acr_values: 'mfa' } : {}),
         });
       } catch (e) {
         log.warn?.(`sso start: ${e.message}`);
@@ -281,12 +287,20 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${esc(cfg.siteName)} is open
       const chk = await checkIdToken(idp, cfg, tok.body.id_token, { nonce: pending.nonce });
       if (chk.problem) { log.warn?.(`sso sign-in refused: id_token ${chk.problem}`); return again('The sign-in answer could not be checked.'); }
       const c = chk.claims;
+      if (pending.asStaff && !(c.ooa_staff === true && c.acr === 'mfa')) {
+        if (tok.body.refresh_token) await idp.revoke(tok.body.refresh_token);
+        log.info?.(`sso employee sign-in refused sub=${c.sub}`);
+        return page(res, 403, 'Employee sign-in refused', `<p>${c.ooa_staff === true ? 'Employee sign-in needs two-step sign-in. Set it up on your oneofficeautomation.com account, then try again.' : 'This oneofficeautomation.com account is not an employee account.'}</p>
+<p><a class="btn" href="${esc(signInLink(pending.next))}">Customer or partner sign in</a></p>`, { 'set-cookie': clearLogin });
+      }
       if (!portalRole(c, cfg.portal)) {
         if (tok.body.refresh_token) await idp.revoke(tok.body.refresh_token);
         log.info?.(`sso no access sub=${c.sub}`);
         return page(res, 403, 'No access yet', `<p>Your oneofficeautomation.com account does not have access to ${esc(cfg.siteName)} yet.</p>
-<p><a class="btn" href="${esc(cfg.issuer)}/account/portals?request=${esc(cfg.portal)}">Request access</a></p>
-<p class="small">We e-mail you when it is granted. Then <a href="${esc(signInLink(pending.next))}">sign in again</a>.</p>`, { 'set-cookie': clearLogin });
+<form method="get" action="${esc(cfg.issuer)}/account/portals"><input type="hidden" name="request" value="${esc(cfg.portal)}">
+<p><label for="why">Reason</label><br><textarea id="why" name="note" rows="3" maxlength="500" required></textarea></p>
+<p><button class="btn" type="submit">Ask for access</button></p></form>
+<p class="small">You get an e-mail when the ${esc(cfg.siteName)} team decides. Then <a href="${esc(signInLink(pending.next))}">sign in again</a>.</p>`, { 'set-cookie': clearLogin });
       }
       if (!tok.body.refresh_token) return again('oneofficeautomation.com did not allow a lasting sign-in.');
       const t = token(32);

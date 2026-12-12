@@ -159,7 +159,10 @@ test('signed out: the check says no; the sign-in page is 200 at / and 401 elsewh
   assert.equal(home.status, 200);
   assert.match(home.text, /Sign in to Docs/);
   assert.match(home.text, /href="\/_sso\/signin\?next=%2F"/);
-  assert.match(home.text, /\/signup/);
+  assert.match(home.text, /\/signup\?continue=[^"]*%2F_sso%2Fsignin[^"]*&amp;portal=docs">Register</);
+  assert.match(home.text, />Customer or partner sign in</);
+  assert.match(home.text, /href="\/_sso\/signin\?next=%2F&amp;as=staff">Employee sign in</);
+  assert.doesNotMatch(home.text, /ask for access/i, 'docs is open to every account');
   assert.match(home.headers.get('x-robots-tag'), /noindex/);
   const deep = await b.go('/_sso/wall', { headers: { 'x-original-uri': '/latest/guide?x=1' } });
   assert.equal(deep.status, 401);
@@ -195,7 +198,9 @@ test('no access: the no-access page with the request link, no session, token rev
   const before = idp.revoked.length;
   const { b, done } = await signIn('sub-none', { email: 'none@t.test', ooa_portals: [{ portal: 'store', role: 'admin' }] });
   assert.equal(done.status, 403);
-  assert.match(done.text, /account\/portals\?request=docs/);
+  assert.match(done.text, /action="[^"]+\/account\/portals"/);
+  assert.match(done.text, /name="request" value="docs"/);
+  assert.match(done.text, /Ask for access/);
   assert.equal(idp.revoked.length, before + 1);
   assert.equal(await b.check(), 401);
 });

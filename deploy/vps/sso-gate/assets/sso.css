@@ -23,6 +23,10 @@ h1 { margin: 0; color: #fff; font: 600 clamp(32px, 5vw, 48px)/1.1 Poppins, syste
   font: 600 16px/1.2 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .band a.btn { color: #1F2A5C; }
 .btn:hover, .btn:focus-visible { background: #DFE4F3; color: #1F2A5C; text-decoration: none; }
+.choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.band a.btn.line { background: transparent; color: #fff; border: 1px solid #8FB8FF; }
+.band a.btn.line:hover, .band a.btn.line:focus-visible { background: #2A376F; color: #fff; }
+textarea { width: 100%; max-width: 560px; font: 16px/1.4 Inter, system-ui, sans-serif; border-radius: 6px; border: 1px solid #8FB8FF; padding: 8px; box-sizing: border-box; }
 .small { font-size: 15px !important; }
 .foot { background: #172048; min-height: 64px; padding: 10px clamp(16px, 5vw, 64px); display: flex; align-items: center;
   justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 14px; }

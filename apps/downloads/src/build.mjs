@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicKey, VENDOR_PUBLIC_KEY } from './manifest.mjs';
 import { DEFAULT_REPO, fetchReleases } from './releases.mjs';
-import { allPage, indexPage, latestJson, notFoundPage, releasesJson, SHOTS, verifyPage } from './render.mjs';
+import { allPage, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, verifyPage } from './render.mjs';
 import { sampleGitHub } from './sample.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,12 +51,20 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   await copyFile(join(brandDir, 'brand.css'), join(out, 'brand.css'));
   await copyDir(join(brandDir, 'brand'), join(out, 'brand'));
   await copyFile(resolve(here, '../static/downloads.css'), join(out, 'downloads.css'));
-  // the shared frame's stylesheet and script (packages/portal-frame)
+  // the list's own script: filters and pages the releases list in the browser (served from 'self')
+  await copyFile(resolve(here, '../static/releases.js'), join(out, 'releases.js'));
+  // the shared frame's stylesheet and script, and the page kit's stylesheet (packages/portal-frame)
   await mkdir(join(out, 'frame'), { recursive: true });
-  for (const f of ['frame.css', 'frame.js']) await copyFile(resolve(here, '../../../packages/portal-frame', f), join(out, 'frame', f));
+  for (const f of ['frame.css', 'frame.js', 'kit.css']) await copyFile(resolve(here, '../../../packages/portal-frame', f), join(out, 'frame', f));
   const shots = await findShots(brandDir);
   await writeFile(join(out, 'index.html'), indexPage(releases, { sample, shots }));
   await writeFile(join(out, 'releases', 'index.html'), allPage(releases, { sample }));
+  // a page per release (newest first, so the one before is newer and the one after older)
+  for (const [i, r] of releases.entries()) {
+    const dir = join(out, 'releases', releaseSlug(r.tag));
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'index.html'), releasePage(r, { newer: releases[i - 1] ?? null, older: releases[i + 1] ?? null, sample }));
+  }
   await writeFile(join(out, 'verify.html'), verifyPage());
   await writeFile(join(out, '404.html'), notFoundPage());
   await writeFile(join(out, 'releases.json'), releasesJson(releases));

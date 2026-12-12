@@ -187,7 +187,7 @@ check "no gate lines left in the site" "$(grep -c '; # ooa-portal-gate$' "$SITE"
 check "one sign-on line in the site" "$(grep -c '; # ooa-portal-sso$' "$SITE")" 1
 
 echo "==> Signed out"
-check "content page: the sign-in page" "$(get "$PAGE")" 401 "Sign in with OneOfficeAutomation"
+check "content page: the sign-in page" "$(get "$PAGE")" 401 "Customer or partner sign in"
 refuse "content page gives nothing away" "$(get "$PAGE")"
 get "$PAGE" >/dev/null
 if grep -qi 'WWW-Authenticate' "$H"; then echo "  FAIL  a browser sign-in box is still asked for"; FAILS=$((FAILS + 1)); else echo "  ok    no browser sign-in box"; fi

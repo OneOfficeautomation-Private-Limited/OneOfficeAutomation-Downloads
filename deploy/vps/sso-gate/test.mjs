@@ -159,10 +159,16 @@ test('signed out: the check says no; the sign-in page is 200 at / and 401 elsewh
   assert.equal(home.status, 200);
   assert.match(home.text, /Sign in to Docs/);
   assert.match(home.text, /href="\/_sso\/signin\?next=%2F"/);
-  assert.match(home.text, /\/signup\?continue=[^"]*%2F_sso%2Fsignin[^"]*&amp;portal=docs">Register</);
-  assert.match(home.text, />Customer or partner sign in</);
-  assert.match(home.text, /href="\/_sso\/signin\?next=%2F&amp;as=staff">Employee sign in</);
+  assert.match(home.text, /\/signup\?continue=[^"]*%2F_sso%2Fsignin[^"]*&amp;portal=docs" data-kind="register"><svg[^]*?<span>Register</);
+  assert.match(home.text, /data-kind="customer"><svg[^]*?<span>Customer or partner sign in</);
+  assert.match(home.text, /href="\/_sso\/signin\?next=%2F&amp;as=staff" data-kind="employee"><svg[^]*?<span>Employee sign in</);
+  assert.equal([...home.text.matchAll(/data-kind="register"/g)].length, 1, 'the buttons show once, in the card');
   assert.doesNotMatch(home.text, /ask for access/i, 'docs is open to every account');
+  // the same frame as the portals: side rail with the welcome and More sites, the site's few words beside the card
+  assert.match(home.text, /class="of-rail"[^]*Welcome to Docs/);
+  assert.match(home.text, /aria-label="More sites"/);
+  assert.match(home.text, /<h2>Product documentation<\/h2>/);
+  for (const f of ['/_sso/frame/frame.css', '/_sso/frame/frame.js', '/_sso/assets/gate.css']) assert.equal((await b.go(f)).status, 200, f);
   assert.match(home.headers.get('x-robots-tag'), /noindex/);
   const deep = await b.go('/_sso/wall', { headers: { 'x-original-uri': '/latest/guide?x=1' } });
   assert.equal(deep.status, 401);

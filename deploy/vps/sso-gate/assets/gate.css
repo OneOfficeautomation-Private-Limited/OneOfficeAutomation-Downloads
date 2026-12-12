@@ -1,0 +1,36 @@
+/* The sign-in pages of a static portal inside the shared portal frame (frame.css draws the rail and the strip). The
+   same card and words beside it as the other portals' sign-in pages (portal-core app.css .auth). Colours from
+   packages/brand/brand.css; every text pair is above 4.5:1 (ink #17202b on white 16:1, #353e4c on white 10.8:1,
+   white on #1F74C9 4.8:1, #174ba6 on white 7.6:1). No scripts but frame.js, nothing from other sites. */
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url(/_sso/assets/fonts/poppins-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(/_sso/assets/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+
+* { box-sizing: border-box; }
+body { margin: 0; color: #17202b; background: #fff; font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: #174ba6; }
+.gate { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 48px; align-items: start; padding: 24px 28px 48px; }
+.gate-card { background: #fff; border: 1px solid #DFE4F3; border-radius: 10px; padding: 28px 28px 22px; box-shadow: 0 10px 28px -14px rgba(20, 28, 70, .35); }
+.gate-card h1, .gate-aside h2 { margin: 0 0 10px; color: #1F2A5C; font-family: Poppins, Inter, system-ui, sans-serif; font-weight: 600; line-height: 1.15; }
+.gate-card h1 { font-size: 28px; }
+.gate-card p { margin: 0 0 12px; }
+.gate-aside { padding-top: 8px; }
+.gate-aside h2 { font-size: 24px; }
+.gate-aside .lead { font-size: 18px; color: #353e4c; margin: 0 0 12px; }
+.gate-aside ul { padding-left: 20px; color: #353e4c; margin: 0; }
+.gate-aside li { margin-bottom: 6px; }
+.gate-choices { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 14px; max-width: 340px; }
+.gate-btn, .btn { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid #1F74C9;
+  background: #fff; color: #174ba6; font: 600 15px/1.2 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.btn { display: inline-flex; background: #1F74C9; color: #fff; }
+.gate-btn.of-btn-primary { background: #1F74C9; color: #fff; }
+.gate-btn:hover, .gate-btn:focus-visible { background: #EEF2FC; color: #174ba6; }
+.gate-btn.of-btn-primary:hover, .gate-btn.of-btn-primary:focus-visible, .btn:hover, .btn:focus-visible { background: #174ba6; border-color: #174ba6; color: #fff; }
+.gate-btn .of-ico { width: 18px; height: 18px; }
+.note { background: #EEF2FC; border-left: 4px solid #1F74C9; padding: 10px 14px; color: #17202b; }
+.small { font-size: 14px; color: #353e4c; }
+label { font-weight: 600; font-size: 14px; }
+textarea { width: 100%; font: 16px/1.4 Inter, system-ui, sans-serif; border-radius: 6px; border: 1px solid #7d8797; padding: 8px; }
+:focus-visible { outline: 3px solid #1F74C9; outline-offset: 2px; }
+@media (max-width: 900px) { .gate { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 16px; } .gate-card { padding: 20px 16px; } }

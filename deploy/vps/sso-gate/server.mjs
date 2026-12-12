@@ -22,10 +22,18 @@ import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { seal, unseal, idpClient, checkIdToken, portalRole, b64urlSha, sec, LOGOUT_EVENT } from './oidc.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+// The shared portal frame (packages/portal-frame), so the sign-in page has the same side rail as every portal. On the
+// server the deploy puts a copy in ./frame; in the repository it is the package itself. Without it the plain page shows.
+const FRAME_DIR = [process.env.SSO_FRAME_DIR, path.join(here, 'frame'), path.join(here, '..', '..', '..', 'packages', 'portal-frame')]
+  .find((d) => d && existsSync(path.join(d, 'frame.mjs')));
+const FRAME = FRAME_DIR ? await import(pathToFileURL(path.join(FRAME_DIR, 'frame.mjs')).href) : null;
+// a few words about the site beside the sign-in card (assets/pitch.json, by portal)
+const PITCH = (() => { try { return JSON.parse(readFileSync(path.join(here, 'assets', 'pitch.json'), 'utf8')); } catch { return {}; } })();
 
 /** Who the person is, for /_sso/me: name, company (partner company first) and role on this portal. */
 function personOf(c, portal) {
@@ -122,6 +130,7 @@ export function createService(cfg, opt = {}) {
   const issuerOrigin = new URL(cfg.issuer).origin;
   const busy = new Map(); // session key -> running check
   const log = opt.log ?? console;
+  const frame = opt.frame === undefined ? FRAME : opt.frame;
 
   const cookies = (req) => Object.fromEntries(String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('='))
     .filter((p) => p.length === 2).map(([k, v]) => { try { return [k, decodeURIComponent(v)]; } catch { return [k, '']; } }));
@@ -129,10 +138,46 @@ export function createService(cfg, opt = {}) {
   const headers = (extra = {}) => ({
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'x-robots-tag': 'noindex, nofollow',
-    'content-security-policy': `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self' ${issuerOrigin}; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self' ${issuerOrigin}; frame-ancestors 'none'`,
     ...extra,
   });
-  const page = (res, status, title, body, extra = {}) => {
+  /** A page in the portal frame: the side rail (welcome, More sites, language, fold), a card, and the site's few words. */
+  const framed = (res, status, title, body, extra, { choices = [], aside = false } = {}) => {
+    const p = aside ? (PITCH[cfg.portal] ?? {}) : {};
+    const words = p.title ? `<aside class="gate-aside"><h2>${esc(p.title)}</h2>${p.text ? `<p class="lead">${esc(p.text)}</p>` : ''}${(p.points ?? []).length ? `<ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</aside>` : '';
+    const content = `<main id="main" class="gate"><section class="gate-card"><h1>${esc(title)}</h1>
+${body}${choices.length ? `<div class="gate-choices">${frame.signInButtons(choices, undefined, 'gate-btn')}</div>` : ''}${extra.after ?? ''}</section>${words}</main>`;
+    const html = frame.renderFrame({
+      portal: cfg.siteName, site: cfg.portal, home: '/', path: '/', title,
+      tree: [{ href: '/', label: 'Home', labelKey: 'frame.home', icon: 'home' }],
+      user: null, signIn: choices, signInOnPage: true, logoSrc: '/_sso/assets/logo.svg',
+      rail: frame.railFromCookie(res.req?.headers?.cookie), content,
+    });
+    const { after, ...hdr } = extra;
+    res.writeHead(status, headers(hdr));
+    res.end(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${esc(title)} · ${esc(cfg.siteName)}</title>
+<link rel="icon" href="/_sso/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/_sso/frame/frame.css">
+<link rel="stylesheet" href="/_sso/assets/gate.css">
+<script src="/_sso/frame/frame.js"></script>
+</head>
+<body data-ooa-sso class="framed">
+${html}
+</body>
+</html>`);
+  };
+  const page = (res, status, title, body, extra = {}, opt2 = {}) => {
+    if (frame) return framed(res, status, title, body, extra, opt2);
+    const { after, ...hdr } = extra;
+    const buttons = (opt2.choices ?? []).map((c) => `<a class="btn${c.kind === 'register' ? '' : ' line'}" href="${esc(c.href)}">${esc({ register: 'Register', customer: 'Customer or partner sign in', employee: 'Employee sign in' }[c.kind])}</a>`).join('\n');
+    body = `${body}${buttons ? `<p class="choices">${buttons}</p>` : ''}${after ?? ''}`;
+    extra = hdr;
     res.writeHead(status, headers(extra));
     res.end(`<!doctype html>
 <html lang="en">
@@ -161,11 +206,13 @@ ${body}
   // signed out: Register (on .com, then back here) / Customer or partner sign in / Employee sign in (two steps, staff)
   const registerLink = (next) => `${cfg.issuer}/signup?continue=${encodeURIComponent(`${cfg.baseUrl}${signInLink(next)}`)}&portal=${encodeURIComponent(cfg.portal)}`;
   const wall = (res, status, next, note = '') => page(res, status, `Sign in to ${cfg.siteName}`, `
-${note ? `<p class="note">${esc(note)}</p>` : ''}<p>${cfg.open ? `${esc(cfg.siteName)} is open to everyone with a oneofficeautomation.com account.` : `${esc(cfg.siteName)} is open to people with access.`} One account works on every OneOfficeAutomation site.</p>
-<p class="choices"><a class="btn" href="${esc(registerLink(next))}">Register</a>
-<a class="btn line" href="${esc(signInLink(next))}">Customer or partner sign in</a>
-<a class="btn line" href="${esc(`${signInLink(next)}&as=staff`)}">Employee sign in</a></p>
-${cfg.open ? '' : `<p class="small">After registering, ask for access to ${esc(cfg.siteName)}.</p>`}`);
+${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation.com account. One account works on every OneOfficeAutomation site.</p>`,
+  { after: cfg.open ? '' : `<p class="small">New here? Register, then ask for access to ${esc(cfg.siteName)}.</p>` },
+  { aside: true, choices: [
+    { kind: 'register', href: registerLink(next) },
+    { kind: 'customer', href: signInLink(next) },
+    { kind: 'employee', href: `${signInLink(next)}&as=staff` },
+  ] });
   const NOTES = {
     ended: 'Your sign-in ended (you signed out on oneofficeautomation.com, or your access was removed).',
     unreachable: 'oneofficeautomation.com could not be reached for an hour, so you were signed out. Try again.',
@@ -233,6 +280,11 @@ ${cfg.open ? '' : `<p class="small">After registering, ask for access to ${esc(c
       const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
       if (!s) return json(401, { error: 'signed_out' });
       return json(200, { name: s.name || s.email, detail: [s.company, s.role].filter(Boolean).join(' · ') });
+    }
+    if ((p === '/_sso/frame/frame.css' || p === '/_sso/frame/frame.js') && method === 'GET' && frame) {
+      const file = path.join(FRAME_DIR, p.slice('/_sso/frame/'.length));
+      res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'text/javascript', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+      return res.end(readFileSync(file));
     }
     if (p.startsWith('/_sso/assets/') && method === 'GET') {
       const name = p.slice('/_sso/assets/'.length);

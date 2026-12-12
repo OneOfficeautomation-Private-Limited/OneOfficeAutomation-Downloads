@@ -129,6 +129,12 @@ install_service() {
   install -d -m 750 "$DIR"
   rm -rf "$DIR/assets"
   cp -r "$HERE/server.mjs" "$HERE/oidc.mjs" "$HERE/assets" "$DIR/"
+  # the shared portal frame (the sign-in page's side rail), when the repository is there beside this folder
+  if [ -f "$HERE/../../../packages/portal-frame/frame.mjs" ]; then
+    install -d -m 750 "$DIR/frame"
+    cp -r "$HERE/../../../packages/portal-frame/package.json" "$HERE/../../../packages/portal-frame/"*.mjs "$HERE/../../../packages/portal-frame/"*.css \
+      "$HERE/../../../packages/portal-frame/"*.js "$HERE/../../../packages/portal-frame/text" "$DIR/frame/"
+  fi
   if [ "$TESTING" != 1 ]; then chown -R "$APPUSER:$APPUSER" "$DIR" "$ENVF"; chmod 600 "$ENVF"; fi
   if as_app "pm2 describe $PM2NAME >/dev/null 2>&1"; then
     as_app "pm2 reload $PM2NAME --update-env >/dev/null"

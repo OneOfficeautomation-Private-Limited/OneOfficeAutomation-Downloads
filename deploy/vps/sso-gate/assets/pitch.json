@@ -1,0 +1,12 @@
+{
+  "docs": {
+    "title": "Product documentation",
+    "text": "Guides, command reference and error codes for One CommandCenter, for every release.",
+    "points": ["Step-by-step guides for building and running agents", "Every command with its fields and examples", "Error codes: what each one means and how to fix it"]
+  },
+  "downloads": {
+    "title": "Product downloads",
+    "text": "Install ONEOFFICEAUTOMATION on your own computers and servers.",
+    "points": ["The latest release and every earlier one", "File size and system needs for each download", "A 60-day evaluation without a licence"]
+  }
+}

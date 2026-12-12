@@ -11,6 +11,10 @@ W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/pack"
 cp -r "$HERE/server.mjs" "$HERE/oidc.mjs" "$HERE/assets" "$W/pack/"
+# the shared portal frame, so the sign-in page has the portals' side rail (server.mjs reads ./frame)
+FRAME_SRC="$HERE/../../../packages/portal-frame"
+mkdir -p "$W/pack/frame"
+cp -r "$FRAME_SRC/package.json" "$FRAME_SRC"/*.mjs "$FRAME_SRC"/*.css "$FRAME_SRC"/*.js "$FRAME_SRC/text" "$W/pack/frame/"
 tar -czf "$W/sso.tgz" -C "$W/pack" .
 
 REMOTE="set -eu
@@ -24,6 +28,8 @@ cp -r \"\$T/assets\" \"\$D/assets.new\"
 cp \"\$T/oidc.mjs\" \"\$D/oidc.mjs.new\"; cp \"\$T/server.mjs\" \"\$D/server.mjs.new\"
 mv -f \"\$D/oidc.mjs.new\" \"\$D/oidc.mjs\"; mv -f \"\$D/server.mjs.new\" \"\$D/server.mjs\"
 rm -rf \"\$D/assets\"; mv \"\$D/assets.new\" \"\$D/assets\"
+rm -rf \"\$D/frame.new\"; cp -r \"\$T/frame\" \"\$D/frame.new\"
+rm -rf \"\$D/frame\"; mv \"\$D/frame.new\" \"\$D/frame\"
 pm2 reload ooa-sso-$APP --update-env >/dev/null
 for i in \$(seq 1 20); do
   P=\"\$(sed -n 's/^SSO_PORT=//p' /srv/portals/$APP/shared/sso.env)\"

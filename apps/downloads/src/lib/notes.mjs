@@ -41,3 +41,56 @@ export function notesHtml(text, { level = 3 } = {}) {
   }
   return html;
 }
+
+// ---- Release notes in sections, for the pages and the made documents ----
+
+/** Section titles the release text may use, as "**Title**" on its own line or as a "#" heading. */
+const SECTIONS = [
+  ['highlights', /^highlights?\b/i],
+  ['whatsNew', /^(what'?s new|what changed|new|changes)\b/i],
+  ['fixed', /^(fixed|fixes|bug ?fixes)\b/i],
+  ['knownIssues', /^known issues?\b/i],
+  ['upgrade', /^(upgrad(e|ing)|moving from)\b/i],
+];
+
+/** A heading line: "**Title**" alone, or "# Title". Its text, or null. */
+function headingOf(line) {
+  const m = /^\s*\*\*([^*]+?)\*\*:?\s*$/.exec(line) || /^\s*#{1,6}\s+(.+?)\s*$/.exec(line);
+  return m ? m[1].replace(/:$/, '').trim() : null;
+}
+
+/**
+ * The release text in sections. Every part is a list of items (a list line or a paragraph), Markdown kept:
+ * intro (before any section), highlights, whatsNew, fixed, knownIssues, upgrade; plus the "**Install:**" paragraph and
+ * the "Built from" line as they are. A section title the site does not know goes to intro with its items.
+ */
+export function noteSections(text) {
+  const out = { intro: [], highlights: [], whatsNew: [], fixed: [], knownIssues: [], upgrade: [], install: '', built: '' };
+  let cur = 'intro';
+  for (const block of String(text || '').replace(/\r\n/g, '\n').split(/\n\s*\n/)) {
+    const t = block.trim();
+    if (!t) continue;
+    if (/^\*\*Install:?\*\*/i.test(t)) { out.install = t; continue; }
+    if (/^Built from /i.test(t)) { out.built = t; continue; }
+    let para = [];
+    const flush = () => { if (para.length) out[cur].push(para.join(' ')); para = []; };
+    for (const line of t.split('\n')) {
+      const head = headingOf(line);
+      const li = /^\s*[-*+]\s+(.*)$/.exec(line);
+      if (head !== null) {
+        flush();
+        const hit = SECTIONS.find(([, re]) => re.test(head));
+        cur = hit ? hit[0] : 'intro';
+        if (!hit) out.intro.push(`**${head}**`);
+      } else if (li) { flush(); out[cur].push(li[1].trim()); }
+      else para.push(line.trim());
+    }
+    flush();
+  }
+  return out;
+}
+
+/** Release-notes Markdown as plain text for the documents: no stars or backticks; a link becomes "text (address)". */
+export function plain(s) {
+  return String(s).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '$1 ($2)');
+}

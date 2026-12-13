@@ -10,6 +10,8 @@ import { publicKey, VENDOR_PUBLIC_KEY } from './data/manifest.mjs';
 import { DEFAULT_REPO, fetchReleases } from './data/github.mjs';
 import { allPage, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, verifyPage } from './site.mjs';
 import { sampleGitHub } from './data/sample.mjs';
+import { documentsFor } from './data/documents.mjs';
+import { makeDocuments } from './docs/make.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BRAND = resolve(here, '../../../packages/brand');
@@ -66,6 +68,8 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   // the shared frame's stylesheet and script, and the page kit's stylesheet (packages/portal-frame)
   await mkdir(join(out, 'frame'), { recursive: true });
   for (const f of ['frame.css', 'frame.js', 'kit.css']) await copyFile(resolve(here, '../../../packages/portal-frame', f), join(out, 'frame', f));
+  // the release documents (PDF, Word, PowerPoint), made for every release shown; the pages link to them
+  for (const r of releases) r.documents = documentsFor(r, await makeDocuments(r, out));
   const shots = await findShots(brandDir);
   await writeFile(join(out, 'index.html'), indexPage(releases, { sample, shots, history }));
   if (history) await writeFile(join(out, 'releases', 'index.html'), allPage(releases, { sample }));
@@ -93,6 +97,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`Wrote ${o.out} with ${releases.length} release(s)${history ? '' : ' (latest only)'}${unsigned ? `; ${unsigned} without a valid signed manifest` : ''}${o.sample ? ' (SAMPLE data)' : ''}.`);
   } catch (e) {
     console.error(`Build failed: ${e.message}`);
+    if (process.env.DEBUG) console.error(e.stack);
     process.exit(1);
   }
 }

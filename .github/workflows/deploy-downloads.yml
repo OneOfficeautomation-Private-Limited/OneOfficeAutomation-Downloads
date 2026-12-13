@@ -40,6 +40,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
+      # the release documents are made with docx, pptxgenjs and pdfkit (build time only, nothing served)
+      - name: Install
+        run: npm ci --no-audit --no-fund
       - name: Tests
         run: npm test --workspace apps/downloads
       - name: Build from the GitHub releases

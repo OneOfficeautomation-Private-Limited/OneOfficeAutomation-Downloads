@@ -5,6 +5,7 @@
 //   main:     the file the big "Download" button points at when the release has it
 //   product:  the product the file belongs to (the releases list groups by it); the main product when not given
 const RULES = [
+  { re: /(release[-_ ]?notes|install(ation)?[-_ ]?guide|whats?[-_ ]?new|upgrade[-_ ]?notes).*\.(pdf|docx|pptx)$/i, group: 'docs', platform: 'reldocs', order: 1, label: 'Release document' },
   { re: /^ooa-setup-.+\.zip$/i, group: 'install', platform: 'windows', order: 1, main: true, label: 'Setup package for Windows, Java 21 included' },
   { re: /^ooa-.+\.msi$/i, group: 'install', platform: 'windows', order: 2, label: 'Windows installer (MSI)' },
   { re: /^ooa-customer-.+\.zip$/i, group: 'install', platform: 'anyos', order: 1, label: 'Product without Java, for Linux or any OS (needs Java 21 installed)' },
@@ -34,6 +35,7 @@ export const PLATFORMS = [
   { id: 'anyos', title: 'Linux or any OS', icon: 'terminal', desc: 'For any system that has Java 21.' },
   { id: 'containers', title: 'Docker and Kubernetes', icon: 'box', desc: 'For container platforms.' },
   { id: 'addons', title: 'Add-ons and services', icon: 'plug', desc: 'Installed next to the product.' },
+  { id: 'reldocs', title: 'Release documents', icon: 'book', desc: 'Notes, guides and slides for this release.' },
   { id: 'docs', title: 'Documentation', icon: 'book', desc: 'To read without an internet connection.' },
   { id: 'check', title: 'Check the download', icon: 'shield', desc: 'Proves a file is the one we published.' },
   { id: 'other', title: 'Other files', icon: 'file', desc: 'Also attached to this release.' },

@@ -88,7 +88,7 @@ table.files td:last-child { white-space: normal; }
 
 /* Verify */
 .verify h2 { font-size: 19px; }
-.verify pre { white-space: pre-wrap; word-break: break-all; }
+.verify pre { white-space: pre-wrap; overflow-wrap: break-word; } /* wrap between words, not inside a path */
 
 @media (max-width: 640px) {
   .dl-hero h1 { font-size: 24px; }

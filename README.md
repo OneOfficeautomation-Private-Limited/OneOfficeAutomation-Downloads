@@ -10,9 +10,10 @@ HTTPS certificate, and change nothing of the main website (`OneOfficeAutomation-
 
 | Folder | What's in it |
 |---|---|
-| `apps/downloads` | Static site generator: reads the GitHub releases of `OneOfficeAutomation-Customer-Build`, checks each signed manifest with the vendor public key, writes plain HTML (no scripts) and `releases.json` / `latest.json`. |
+| `apps/downloads` | Static site generator: reads the GitHub releases of `OneOfficeAutomation-Customer-Build`, checks each signed manifest with the vendor public key, writes the HTML pages and `releases.json` / `latest.json`. |
 | `packages/brand` | The portals' shared look A (`brand.css` plus `brand/`: logo, icons, fonts, product pictures), the same in all four portal repositories |
-| `apps/downloads/static` | `downloads.css`: the parts only this site has (download cards, SHA-256 boxes, release timeline) |
+| `apps/downloads/static` | `downloads.css`: the parts only this site has (download cards, SHA-256 boxes, release timeline); `releases.js`: filters and pages the releases list |
+| `packages/portal-frame` | The shared frame (side menu, account, More sites, footer: `frame.*`) and page kit (lists and detail pages: `kit.*`), the same copy in every portal repository |
 | `deploy/vps` | `setup-portals.sh` (one-time, root), the deploy and rollback scripts run by GitHub Actions, the nginx site |
 | `.github/workflows` | `ci.yml` (tests on every pull request), `deploy-downloads.yml` |
 | `docs/SETUP.md` | Hostinger DNS, VPS and GitHub steps |
@@ -35,15 +36,17 @@ there and leaves out the ones that are missing. Without `console-overview.png` t
 glance (version, date, files, checksum state) instead of the picture; `studio.png`, `runs.png`, `documents.png`, `agents.png`
 and `templates-store.png` add an "Inside the product" row (up to three, loaded lazily).
 
-The site runs no scripts (the Content-Security-Policy allows none), so a SHA-256 value is a box that selects whole on one
-click, ready to copy.
+The site runs only its own two scripts, served from the site itself (the Content-Security-Policy allows nothing else):
+`frame/frame.js` on every page (the menu, the account box, the language) and `releases.js` on the releases list. A
+SHA-256 value is a box that selects whole on one click, ready to copy.
 
-## Sign-in gate
+## Sign-in
 
-While the portals are not open yet, downloads.oneofficeautomation.com can sit behind an owner-only sign-in: strangers see a "Coming soon" page
-at `/` and the browser's sign-in box everywhere else. It is off until the owner runs `gate.sh on` as root on the VPS.
-The files are in `deploy/vps/gate/`, the deploy workflow copies the page and the sign-in file to the server, and CI
-tests it with a real nginx. How it works, how to switch it on or off and how to change the password:
-[docs/SIGN-IN-GATE.md](docs/SIGN-IN-GATE.md).
+Since 11 Dec 2026 people sign in with their oneofficeautomation.com account, and only those with access to this portal
+see any page. A small sign-in service in front of the site does this (`deploy/vps/sso-gate/`, switched on with
+`sso-gate.sh on downloads`); how it works: [deploy/vps/sso-gate/README.md](deploy/vps/sso-gate/README.md).
+
+It replaced the owner-only sign-in gate that was on from 8 to 11 Dec. The gate's files stay in `deploy/vps/gate/` as
+the fallback; how to put it back: [docs/SIGN-IN-GATE.md](docs/SIGN-IN-GATE.md).
 
 Setting it up on the server: [docs/SETUP.md](docs/SETUP.md).

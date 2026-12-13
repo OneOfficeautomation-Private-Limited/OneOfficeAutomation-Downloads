@@ -30,6 +30,10 @@
 .rt-date { white-space: nowrap; font-size: 14px; }
 .rt tbody th { background: var(--white); }
 .rt-for { color: var(--muted); font-size: 12.5px; }
+/* who may download the file (the signed manifest's rule) */
+/* a file the person's licences do not cover (static/dl.js): the button asks for access instead */
+.rt-get.dl-request, .dl-get.dl-request { background: var(--white); color: var(--link); border: 1px dashed currentColor; }
+.rt-rule { align-self: flex-start; padding: 1px 8px; border: 1px solid var(--table-edge, #9FBCEB); border-radius: 999px; background: var(--table-head, #EEF3FC); color: var(--ink); font-size: 11.5px; line-height: 1.5; white-space: nowrap; }
 .rt-install, .rt-more li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .rt-file-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
 .rt-file-text .mono { font-size: 12.5px; color: var(--ink); white-space: nowrap; }

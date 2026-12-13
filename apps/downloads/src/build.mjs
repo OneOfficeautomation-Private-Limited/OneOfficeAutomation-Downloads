@@ -1,6 +1,10 @@
 // Builds downloads.oneofficeautomation.com into a folder of static files.
-//   node src/build.mjs --out dist [--repo OWNER/NAME] [--sample] [--history]
+//   node src/build.mjs --out dist [--repo OWNER/NAME] [--sample] [--history] [--licensed] [--files-list FILE]
 // Latest release only until 1.0; --history (or DOWNLOADS_HISTORY=on) builds every release, the list and older pages.
+// --licensed (or DOWNLOADS_LICENSED=on): Download links go to this site's /get/<release>/<file>, where the sign-in
+// service checks the person's licence (deploy/vps/sso-gate/downloads.mjs); off, they go to GitHub as before.
+// Always writes rules.json (each file's download rule, read by the sign-in service); --files-list writes the release
+// files the deploy copies to the server's private folder (deploy/vps/sync-release-files.sh); DOWNLOADS_FILES_LIST too.
 // Reads GITHUB_TOKEN when set (higher GitHub rate limit; not needed for the public customer repository).
 // Fails (exit 1) when GitHub cannot be read, so a failed run never replaces the live site with an empty page.
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -41,6 +45,7 @@ function args(argv) {
     const a = argv[i];
     if (a === '--sample') o.sample = true;
     else if (a === '--history') o.history = true;
+    else if (a === '--licensed') o.licensed = true;
     else if (a.startsWith('--')) o[a.slice(2)] = argv[++i];
   }
   return o;
@@ -54,9 +59,22 @@ export function shownReleases(releases, history) {
   return latest ? [latest] : [];
 }
 
-export async function build({ out, repo = DEFAULT_REPO, sample = false, token, now = new Date(), brandDir = BRAND, history = false }) {
+/** The licence-checked address of a release file on this site, or null for a name the sign-in service would refuse. */
+export function getPath(r, f) {
+  const slug = releaseSlug(r.tag);
+  return /^[A-Za-z0-9]/.test(slug) && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$/.test(f.name) ? `/get/${slug}/${encodeURIComponent(f.name)}` : null;
+}
+
+/** rules.json: { "<release>": { "<file>": "<rule>" } } for the sign-in service. */
+export const rulesJson = (releases) => `${JSON.stringify(Object.fromEntries(releases.map((r) => [releaseSlug(r.tag), Object.fromEntries(r.files.map((f) => [f.name, f.requires]))])), null, 2)}\n`;
+
+/** The files the deploy copies to the private folder: release folder, name, size, SHA-256 (when signed), GitHub address. */
+export const filesList = (releases) => `${JSON.stringify(releases.flatMap((r) => r.files.filter((f) => getPath(r, f)).map((f) => ({ release: releaseSlug(r.tag), name: f.name, size: f.size, sha256: f.sha256, url: f.url }))), null, 2)}\n`;
+
+export async function build({ out, repo = DEFAULT_REPO, sample = false, token, now = new Date(), brandDir = BRAND, history = false, licensed = false, filesListFile = null }) {
   const src = sample ? sampleGitHub() : { fetchImpl: fetch, key: publicKey(VENDOR_PUBLIC_KEY) };
   const releases = shownReleases(await fetchReleases({ repo, token, key: src.key, fetchImpl: src.fetchImpl }), history);
+  if (licensed) for (const r of releases) for (const f of r.files) { const g = getPath(r, f); if (g) f.get = g; }
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'releases'), { recursive: true });
   // brand.css and its brand/ folder (logo, icons, fonts, product pictures) side by side, as brand.css expects.
@@ -89,17 +107,20 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   // download counts (public on GitHub too); dl.js shows them only to admins. Left out of the deploy fingerprint.
   await writeFile(join(out, 'stats.json'), statsJson(releases));
   await writeFile(join(out, 'robots.txt'), 'User-agent: *\nAllow: /\n');
+  await writeFile(join(out, 'rules.json'), rulesJson(releases));
+  if (filesListFile) await writeFile(filesListFile, filesList(releases));
   return releases;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const o = args(process.argv.slice(2));
-  if (!o.out) { console.error('Usage: node src/build.mjs --out DIR [--repo OWNER/NAME] [--sample] [--history]'); process.exit(2); }
+  if (!o.out) { console.error('Usage: node src/build.mjs --out DIR [--repo OWNER/NAME] [--sample] [--history] [--licensed] [--files-list FILE]'); process.exit(2); }
   try {
     const history = Boolean(o.history) || process.env.DOWNLOADS_HISTORY === 'on';
-    const releases = await build({ out: o.out, repo: o.repo, sample: Boolean(o.sample), token: process.env.GITHUB_TOKEN, history });
+    const licensed = Boolean(o.licensed) || process.env.DOWNLOADS_LICENSED === 'on';
+    const releases = await build({ out: o.out, repo: o.repo, sample: Boolean(o.sample), token: process.env.GITHUB_TOKEN, history, licensed, filesListFile: o['files-list'] ?? process.env.DOWNLOADS_FILES_LIST ?? null });
     const unsigned = releases.filter((r) => !r.signedManifest).length;
-    console.log(`Wrote ${o.out} with ${releases.length} release(s)${history ? '' : ' (latest only)'}${unsigned ? `; ${unsigned} without a valid signed manifest` : ''}${o.sample ? ' (SAMPLE data)' : ''}.`);
+    console.log(`Wrote ${o.out} with ${releases.length} release(s)${history ? '' : ' (latest only)'}${licensed ? ', licence-checked downloads' : ''}${unsigned ? `; ${unsigned} without a valid signed manifest` : ''}${o.sample ? ' (SAMPLE data)' : ''}.`);
   } catch (e) {
     console.error(`Build failed: ${e.message}`);
     if (process.env.DEBUG) console.error(e.stack);

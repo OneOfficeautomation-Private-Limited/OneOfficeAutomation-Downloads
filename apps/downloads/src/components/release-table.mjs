@@ -5,7 +5,8 @@
 import { byPlatform, mainFile } from '../data/kinds.mjs';
 import { releaseHref, versionOf } from '../data/model.mjs';
 import { DOCUMENTS } from '../data/documents.mjs';
-import { esc, href, size, svg, time } from '../lib/html.mjs';
+import { esc, fileHref, href, size, svg, time } from '../lib/html.mjs';
+import { ruleFor, ruleLabel } from '../data/rules.mjs';
 
 /** A link that is a site path (/documents/…) or an https address; anything else becomes '#'. */
 const link = (u) => (typeof u === 'string' && /^\/[A-Za-z0-9._~/-]*$/.test(u) ? esc(u) : href(u));
@@ -13,8 +14,11 @@ const link = (u) => (typeof u === 'string' && /^\/[A-Za-z0-9._~/-]*$/.test(u) ? 
 /** The short mark on a document button, by format. */
 const MARK = { pdf: ['PDF', 'pdf'], docx: ['DOC', 'doc'], pptx: ['PPT', 'ppt'] };
 
-/** The file's name and size on one line, what it is for under it. */
-const fileText = (f, id = '') => `<span class="mono"${id ? ` id="${id}"` : ''}>${esc(f.name)} · ${size(f.size)}</span>${f.kind.for ? `<span class="rt-for">${esc(f.kind.for)}</span>` : ''}`;
+/** Who may download it (the signed manifest's rule), as a small tag. */
+const ruleTag = (f) => `<span class="rt-rule" title="Who may download this file">${esc(ruleLabel(ruleFor(f)))}</span>`;
+
+/** The file's name and size on one line, what it is for and who may download it under it. */
+const fileText = (f, id = '') => `<span class="mono"${id ? ` id="${id}"` : ''}>${esc(f.name)} · ${size(f.size)}</span>${f.kind.for ? `<span class="rt-for">${esc(f.kind.for)}</span>` : ''}${ruleTag(f)}`;
 
 function sha(f, signed) {
   if (!f.sha256) return `<span class="rt-nosha">${signed ? 'Not in the signed manifest' : 'No checksum: no signed manifest'}</span>`;
@@ -22,8 +26,8 @@ function sha(f, signed) {
 }
 
 function getButton(f, { primary, id = '', alt = null }) {
-  const altAttrs = alt ? ` data-alt-href="${href(alt.url)}" data-alt-label="Download" data-alt-file="${esc(alt.name)} · ${size(alt.size)}"` : '';
-  return `<a class="btn small${primary ? '' : ' secondary'} rt-get"${id ? ` id="${id}"` : ''} href="${href(f.url)}"${altAttrs}>${svg('download')}<span class="dl-label">Download</span><span class="sr-only"> ${esc(f.name)}</span></a>`;
+  const altAttrs = alt ? ` data-alt-href="${fileHref(alt)}" data-alt-label="Download" data-alt-file="${esc(alt.name)} · ${size(alt.size)}" data-alt-rule="${esc(ruleFor(alt))}"` : '';
+  return `<a class="btn small${primary ? '' : ' secondary'} rt-get"${id ? ` id="${id}"` : ''} href="${fileHref(f)}"${altAttrs} data-rule="${esc(ruleFor(f))}">${svg('download')}<span class="dl-label">Download</span><span class="sr-only"> ${esc(f.name)}</span></a>`;
 }
 
 /** One file inside "+N more files". */

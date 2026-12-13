@@ -1,7 +1,9 @@
 // Reads the published GitHub releases of the customer repository and checks each one against its signed manifest,
 // the same rules as the product's `ooa release page` (platform/cli ReleasePage.java):
 // drafts are left out; a file gets a checksum only when the signed manifest lists it with the size GitHub holds.
+// Each file also gets the manifest's download rule (`requires`, data/rules.mjs); without one, any licence.
 import { readManifest } from './manifest.mjs';
+import { fileRule } from './rules.mjs';
 
 export const DEFAULT_REPO = 'OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build';
 
@@ -34,7 +36,7 @@ export async function fetchReleases({ api = 'https://api.github.com', repo = DEF
       const m = listed?.get(String(a.name));
       const size = Number(a.size ?? 0);
       const sha256 = m && Number(m.size) === size && /^[0-9a-f]{64}$/i.test(String(m.sha256)) ? String(m.sha256).toLowerCase() : null;
-      return { name: String(a.name), size, url: String(a.browser_download_url), sha256, downloads: Number(a.download_count ?? 0) };
+      return { name: String(a.name), size, url: String(a.browser_download_url), sha256, requires: fileRule(String(a.name), m), downloads: Number(a.download_count ?? 0) };
     });
     out.push({
       tag: String(r.tag_name),

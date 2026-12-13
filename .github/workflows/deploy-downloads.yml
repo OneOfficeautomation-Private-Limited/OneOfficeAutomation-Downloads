@@ -53,6 +53,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # latest release only until 1.0; set the repository variable DOWNLOADS_HISTORY to on to show every release
           DOWNLOADS_HISTORY: ${{ vars.DOWNLOADS_HISTORY }}
+          # licence-checked downloads: set the repository variable DOWNLOADS_LICENSED to on once the server has the
+          # DL_* settings (deploy/vps/sso-gate/README.md); off, the Download links go to GitHub as before
+          DOWNLOADS_LICENSED: ${{ vars.DOWNLOADS_LICENSED }}
+          DOWNLOADS_FILES_LIST: ${{ github.workspace }}/release-files.json
         run: npm run build
       - name: Set up SSH
         env:
@@ -79,6 +83,15 @@ jobs:
           LIVE="$(ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" 'cat /srv/portals/downloads/current/build-id.txt' 2>/dev/null || true)"
           echo "new=$NEW live=${LIVE:-none}"
           if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ] && [ "${{ github.event.schedule }}" != '47 3 * * *' ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
+      # before the new site goes live, so its /get/ links never point at a file the server does not have yet
+      - name: Release files to the server
+        if: vars.DOWNLOADS_LICENSED == 'on'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+          LIST: ${{ github.workspace }}/release-files.json
+        run: bash deploy/vps/sync-release-files.sh
       - name: Package
         if: steps.diff.outputs.same != 'true'
         run: tar -czf release.tgz -C apps/downloads/dist .

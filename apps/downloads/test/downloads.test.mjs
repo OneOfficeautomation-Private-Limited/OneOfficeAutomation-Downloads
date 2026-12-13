@@ -126,3 +126,59 @@ test('until 1.0 (the default): the latest general release only, no preview, no l
     }
   } finally { await rm(out, { recursive: true, force: true }); }
 });
+
+test('download rules: from the signed manifest, any licence without one, labelled on the page and in releases.json', async () => {
+  const { ruleOf, ruleLabel, fileRule } = await import('../src/data/rules.mjs');
+  assert.equal(ruleOf(undefined), 'any-licence');
+  assert.equal(ruleOf('edition:Enterprise'), 'edition:Enterprise');
+  assert.equal(ruleOf('feature:workflows'), 'feature:workflows');
+  assert.equal(ruleOf('staff-only'), 'any-licence', 'an unknown word: the default');
+  assert.equal(ruleOf('edition:<b>'), 'any-licence');
+  assert.equal(ruleLabel('public'), 'Everyone signed in');
+  assert.equal(ruleLabel('any-licence'), 'Any licence');
+  assert.equal(ruleLabel('edition:Enterprise'), 'Enterprise licence');
+  assert.equal(ruleLabel('feature:ai_agents'), 'Licence with AI agents');
+  assert.equal(fileRule('ooa-0.2.0.manifest.json', null), 'public');
+
+  const gh = sampleGitHub();
+  const rs = await fetchReleases({ repo: 'x/y', key: gh.key, fetchImpl: gh.fetchImpl });
+  const r = rs.find((x) => x.tag === 'v0.2.0');
+  const rule = (n) => r.files.find((f) => f.name === n).requires;
+  assert.equal(rule('ooa-setup-0.2.0.zip'), 'any-licence', 'no rule in the manifest');
+  assert.equal(rule('ooa-customer-0.2.0.zip'), 'edition:Enterprise');
+  assert.equal(rule('ooa-0.2.0-sbom.cdx.json'), 'public');
+  assert.equal(rule('notes-extra.txt'), 'any-licence', 'not in the manifest');
+  assert.ok(rs.find((x) => x.tag === 'v0.1.1').files.filter((f) => !f.name.endsWith('.manifest.json')).every((f) => f.requires === 'any-licence'), 'no valid manifest');
+  assert.equal(JSON.parse(releasesJson(rs)).find((x) => x.tag === 'v0.2.0').files.find((f) => f.name === 'ooa-customer-0.2.0.zip').requires, 'edition:Enterprise');
+  const html = indexPage([r], {});
+  assert.match(html, /ooa-setup-0\.2\.0\.zip[^]*?<span class="rt-rule"[^>]*>Any licence</);
+  assert.match(html, /<span class="rt-rule"[^>]*>Enterprise licence</);
+});
+
+test('licence-checked build: Download links go to /get/, rules.json and the file list for the deploy', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'dl-lic-'));
+  try {
+    const list = join(out, 'release-files.json');
+    await build({ out: join(out, 'site'), sample: true, licensed: true, filesListFile: list });
+    const home = await readFile(join(out, 'site', 'index.html'), 'utf8');
+    assert.match(home, /id="main-download" href="\/get\/v0\.2\.0\/ooa-setup-0\.2\.0\.zip" data-alt-href="\/get\/v0\.2\.0\/ooa-customer-0\.2\.0\.zip"[^>]* data-alt-rule="edition:Enterprise" data-rule="any-licence">/);
+    assert.doesNotMatch(home, /class="btn[^"]*rt-get"[^>]*href="https:\/\/github\.com/, 'no Download button goes to GitHub');
+    const rules = JSON.parse(await readFile(join(out, 'site', 'rules.json'), 'utf8'));
+    assert.equal(rules['v0.2.0']['ooa-customer-0.2.0.zip'], 'edition:Enterprise');
+    assert.equal(rules['v0.2.0']['ooa-0.2.0.manifest.json'], 'public');
+    const files = JSON.parse(await readFile(list, 'utf8'));
+    const setup = files.find((f) => f.name === 'ooa-setup-0.2.0.zip');
+    assert.deepEqual(Object.keys(setup), ['release', 'name', 'size', 'sha256', 'url']);
+    assert.equal(setup.release, 'v0.2.0');
+    assert.match(setup.sha256, /^[0-9a-f]{64}$/);
+    assert.match(setup.url, /^https:\/\//);
+    assert.equal(JSON.parse(await readFile(join(out, 'site', 'releases.json'), 'utf8'))[0].files.find((f) => f.name === 'ooa-setup-0.2.0.zip').get, '/get/v0.2.0/ooa-setup-0.2.0.zip');
+
+    // off (the default): GitHub as before, rules.json still written
+    await build({ out: join(out, 'plain'), sample: true });
+    const plain = await readFile(join(out, 'plain', 'index.html'), 'utf8');
+    assert.match(plain, /id="main-download" href="https:\/\/github\.com\/example\/releases\/download\/v0\.2\.0\/ooa-setup-0\.2\.0\.zip"/);
+    assert.doesNotMatch(plain, /href="\/get\//);
+    assert.ok(JSON.parse(await readFile(join(out, 'plain', 'rules.json'), 'utf8'))['v0.2.0']);
+  } finally { await rm(out, { recursive: true, force: true }); }
+});

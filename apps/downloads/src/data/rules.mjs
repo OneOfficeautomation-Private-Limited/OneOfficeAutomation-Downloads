@@ -30,6 +30,9 @@ export function ruleLabel(rule) {
   return `Licence with ${FEATURE_LABEL[name] ?? name.replace(/_/g, ' ')}`;
 }
 
+/** The rule a release file carries (data/github.mjs sets it), or the one its name gives. */
+export const ruleFor = (f) => (f.requires ? ruleOf(f.requires) : fileRule(f.name));
+
 /** The rule of a release file: the signed manifest's entry when there is one; the manifest itself is open to all. */
 export function fileRule(name, entry) {
   if (/\.manifest\.json$/i.test(name)) return 'public';

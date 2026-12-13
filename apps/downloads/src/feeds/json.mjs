@@ -4,7 +4,7 @@
 export function releasesJson(releases) {
   return `${JSON.stringify(releases.map((r) => ({
     tag: r.tag, name: r.name, published: r.published, preview: r.preview, signed_manifest: r.signedManifest, page: r.page,
-    files: r.files.map((f) => ({ name: f.name, size: f.size, url: f.url, ...(f.sha256 ? { sha256: f.sha256 } : {}), requires: f.requires })),
+    files: r.files.map((f) => ({ name: f.name, size: f.size, url: f.url, ...(f.sha256 ? { sha256: f.sha256 } : {}), requires: f.requires, ...(f.get ? { get: f.get } : {}) })),
   })), null, 2)}\n`;
 }
 

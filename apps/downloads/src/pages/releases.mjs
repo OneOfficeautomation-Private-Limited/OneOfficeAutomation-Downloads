@@ -1,7 +1,8 @@
 // All releases: the page kit's list (look A), one row per file. releases.js filters and pages it in the browser.
 import { kindOf, PLATFORMS, PRODUCT } from '../data/kinds.mjs';
 import { lineLabel, releaseHref, versionLine, versionOf } from '../data/model.mjs';
-import { esc, href, size, svg, time } from '../lib/html.mjs';
+import { esc, fileHref, size, svg, time } from '../lib/html.mjs';
+import { ruleFor } from '../data/rules.mjs';
 import { applyList, hrefWith, listState, renderListPage } from '../../../../packages/portal-frame/kit.mjs';
 import { makeT } from '../../../../packages/portal-frame/text.mjs';
 import { LANG, shell, SITE } from '../components/shell.mjs';
@@ -64,7 +65,7 @@ const COLUMNS = [
   { key: 'date', label: 'Date', width: 12, html: (x) => time(x.release.published) },
   { key: 'platform', label: 'Platform', width: 10, html: (x) => esc(PLATFORM_TITLE[x.platform] ?? x.platform) },
   { key: 'size', label: 'Size', width: 6, cls: 'num', html: (x) => size(x.file.size) },
-  { key: 'download', label: 'Download', width: 10, html: (x) => `<a class="dl-get" href="${href(x.file.url)}">${svg('download')}Download<span class="sr-only"> ${esc(x.fileName)}</span></a>` },
+  { key: 'download', label: 'Download', width: 10, html: (x) => `<a class="dl-get" data-rule="${esc(ruleFor(x.file))}" href="${fileHref(x.file)}">${svg('download')}Download<span class="sr-only"> ${esc(x.fileName)}</span></a>` },
 ];
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;

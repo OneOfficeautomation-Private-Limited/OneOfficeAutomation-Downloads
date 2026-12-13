@@ -154,3 +154,31 @@ test('download rules: from the signed manifest, any licence without one, labelle
   assert.match(html, /ooa-setup-0\.2\.0\.zip[^]*?<span class="rt-rule"[^>]*>Any licence</);
   assert.match(html, /<span class="rt-rule"[^>]*>Enterprise licence</);
 });
+
+test('licence-checked build: Download links go to /get/, rules.json and the file list for the deploy', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'dl-lic-'));
+  try {
+    const list = join(out, 'release-files.json');
+    await build({ out: join(out, 'site'), sample: true, licensed: true, filesListFile: list });
+    const home = await readFile(join(out, 'site', 'index.html'), 'utf8');
+    assert.match(home, /id="main-download" href="\/get\/v0\.2\.0\/ooa-setup-0\.2\.0\.zip" data-alt-href="\/get\/v0\.2\.0\/ooa-customer-0\.2\.0\.zip"[^>]* data-alt-rule="edition:Enterprise" data-rule="any-licence">/);
+    assert.doesNotMatch(home, /class="btn[^"]*rt-get"[^>]*href="https:\/\/github\.com/, 'no Download button goes to GitHub');
+    const rules = JSON.parse(await readFile(join(out, 'site', 'rules.json'), 'utf8'));
+    assert.equal(rules['v0.2.0']['ooa-customer-0.2.0.zip'], 'edition:Enterprise');
+    assert.equal(rules['v0.2.0']['ooa-0.2.0.manifest.json'], 'public');
+    const files = JSON.parse(await readFile(list, 'utf8'));
+    const setup = files.find((f) => f.name === 'ooa-setup-0.2.0.zip');
+    assert.deepEqual(Object.keys(setup), ['release', 'name', 'size', 'sha256', 'url']);
+    assert.equal(setup.release, 'v0.2.0');
+    assert.match(setup.sha256, /^[0-9a-f]{64}$/);
+    assert.match(setup.url, /^https:\/\//);
+    assert.equal(JSON.parse(await readFile(join(out, 'site', 'releases.json'), 'utf8'))[0].files.find((f) => f.name === 'ooa-setup-0.2.0.zip').get, '/get/v0.2.0/ooa-setup-0.2.0.zip');
+
+    // off (the default): GitHub as before, rules.json still written
+    await build({ out: join(out, 'plain'), sample: true });
+    const plain = await readFile(join(out, 'plain', 'index.html'), 'utf8');
+    assert.match(plain, /id="main-download" href="https:\/\/github\.com\/example\/releases\/download\/v0\.2\.0\/ooa-setup-0\.2\.0\.zip"/);
+    assert.doesNotMatch(plain, /href="\/get\//);
+    assert.ok(JSON.parse(await readFile(join(out, 'plain', 'rules.json'), 'utf8'))['v0.2.0']);
+  } finally { await rm(out, { recursive: true, force: true }); }
+});

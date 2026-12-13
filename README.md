@@ -35,6 +35,23 @@ Until every release is 1.0 or later the site shows the latest general release on
 releases list (and no link to one). To show every release again, build with `--history` or set `DOWNLOADS_HISTORY=on`
 (for the deploy: a repository variable passed to the build step).
 
+## Downloads by licence
+
+Each release file has a rule in its signed manifest (`ooa release sign --requires`, Platform): `public` (everyone
+signed in), `any-licence` (the default), `edition:<Edition>` or `feature:<feature>`. The table shows it under the file.
+
+With licence-checked downloads on, the Download buttons go to this site's `/get/<release>/<file>`. The sign-in
+service asks the Licenses portal what the person's licences allow and hands the file out of a private folder on the
+server, or shows "Not in your licence" with Request access (`deploy/vps/sso-gate/README.md`). To switch it on:
+
+1. Put the `DL_*` lines and `SERVICE_KEY_DOWNLOADS` in the server's `sso.env`, and the same key in the Licenses
+   settings file, then run `sso-gate.sh on downloads`.
+2. Set the repository variable `DOWNLOADS_LICENSED` to `on`. The next deploy copies the release files to
+   `/srv/portals/downloads/files` (`deploy/vps/sync-release-files.sh`, checked against the signed manifest) before
+   the new site goes live.
+
+Off (the default), the buttons go to GitHub as before. The build always writes `rules.json`, which the sign-in service reads.
+
 ## The home page
 
 One table, a row per version: version, release date, the product installation file (a small Download button, its

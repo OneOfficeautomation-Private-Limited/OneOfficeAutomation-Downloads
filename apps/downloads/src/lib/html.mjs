@@ -5,6 +5,8 @@ export function esc(v) {
 }
 /** Only https addresses become links: nothing else from the API is ever put in an href. */
 export function href(url) { return typeof url === 'string' && url.startsWith('https://') ? esc(url) : '#'; }
+/** A release file's Download link: this site's licence-checked /get/ address when the build gave one, else GitHub's. */
+export function fileHref(f) { return typeof f.get === 'string' && /^\/get\/[A-Za-z0-9._-]+\/[A-Za-z0-9._%-]+$/.test(f.get) ? esc(f.get) : href(f.url); }
 export function size(bytes) {
   if (bytes >= 1 << 20) return `${(bytes / 1048576).toFixed(1)} MB`;
   if (bytes >= 1 << 10) return `${Math.round(bytes / 1024)} KB`;

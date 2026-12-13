@@ -3,7 +3,7 @@
 //   lib/         small helpers (HTML escaping, sizes, dates, icons; release-notes Markdown)
 //   components/  the parts of a page (the frame around it, file cards and tables)
 //   pages/       one file per page; a page only places components
-//   feeds/       the machine-readable files (releases.json, latest.json)
+//   feeds/       the machine-readable files (releases.json, latest.json, releases.xml, stats.json)
 export { esc, href, longDay, size, svg } from './lib/html.mjs';
 export { notesHtml, splitNotes } from './lib/notes.mjs';
 export { releaseHref, releaseSlug, versionLine, versionOf } from './data/model.mjs';
@@ -13,4 +13,5 @@ export { allPage, fileRows, listFilters } from './pages/releases.mjs';
 export { releasePage } from './pages/release.mjs';
 export { verifyPage } from './pages/verify.mjs';
 export { notFoundPage } from './pages/not-found.mjs';
-export { latestJson, releasesJson } from './feeds/json.mjs';
+export { latestJson, releasesJson, statsJson } from './feeds/json.mjs';
+export { atomFeed } from './feeds/atom.mjs';

@@ -12,3 +12,8 @@ export function latestJson(releases, generatedAt) {
   const pick = (r) => (r ? { tag: r.tag, version: r.version, published: r.published, signed_manifest: r.signedManifest } : null);
   return `${JSON.stringify({ generated: generatedAt, latest: pick(releases.find((r) => !r.preview)), preview: pick(releases.find((r) => r.preview)) }, null, 2)}\n`;
 }
+
+/** stats.json: how often each file was downloaded, as GitHub counts it. static/dl.js shows the counts to admins only. */
+export function statsJson(releases) {
+  return `${JSON.stringify(Object.fromEntries(releases.map((r) => [r.tag, Object.fromEntries(r.files.map((f) => [f.name, f.downloads ?? 0]))])), null, 2)}\n`;
+}

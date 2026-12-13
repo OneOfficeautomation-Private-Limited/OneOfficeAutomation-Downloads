@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicKey, VENDOR_PUBLIC_KEY } from './data/manifest.mjs';
 import { DEFAULT_REPO, fetchReleases } from './data/github.mjs';
-import { allPage, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, verifyPage } from './site.mjs';
+import { allPage, atomFeed, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, statsJson, verifyPage } from './site.mjs';
 import { sampleGitHub } from './data/sample.mjs';
 import { documentsFor } from './data/documents.mjs';
 import { makeDocuments } from './docs/make.mjs';
@@ -83,6 +83,9 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   await writeFile(join(out, '404.html'), notFoundPage({ history }));
   await writeFile(join(out, 'releases.json'), releasesJson(releases));
   await writeFile(join(out, 'latest.json'), latestJson(releases, now.toISOString()));
+  await writeFile(join(out, 'releases.xml'), atomFeed(releases));
+  // download counts (public on GitHub too); dl.js shows them only to admins. Left out of the deploy fingerprint.
+  await writeFile(join(out, 'stats.json'), statsJson(releases));
   await writeFile(join(out, 'robots.txt'), 'User-agent: *\nAllow: /\n');
   return releases;
 }

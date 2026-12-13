@@ -6,7 +6,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSET_V, allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/site.mjs';
+import { ASSET_V, allPage, atomFeed, statsJson, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/site.mjs';
 import { byPlatform, mainFile } from '../src/data/kinds.mjs';
 import { build, findShots } from '../src/build.mjs';
 
@@ -236,4 +236,14 @@ test('the build copies brand.css with its brand folder, and shows product pictur
     await rm(out, { recursive: true, force: true });
     await rm(brand, { recursive: true, force: true });
   }
+});
+
+test('the Atom feed and the download counts', () => {
+  const rs = [rel([{ ...f('ooa-setup-1.0.0.zip'), downloads: 7 }], { notes: 'One <b>&</b> two.' })];
+  const xml = atomFeed(rs);
+  assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+  assert.match(xml, /<id>https:\/\/downloads.oneofficeautomation.com\/releases\/v1.0.0\/<\/id>/);
+  assert.match(xml, /<updated>2026-11-20T09:00:00Z<\/updated>/, 'the newest release date, not the build time');
+  assert.match(xml, /<summary>One &lt;b&gt;&amp;&lt;\/b&gt; two.<\/summary>/);
+  assert.deepEqual(JSON.parse(statsJson(rs)), { 'v1.0.0': { 'ooa-setup-1.0.0.zip': 7 } });
 });

@@ -4,11 +4,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publicKey, readManifest, VENDOR_PUBLIC_KEY } from '../src/manifest.mjs';
-import { fetchReleases } from '../src/releases.mjs';
-import { esc, href, indexPage, releasesJson } from '../src/render.mjs';
-import { kindOf } from '../src/kinds.mjs';
-import { sampleGitHub, signManifest } from '../src/sample.mjs';
+import { publicKey, readManifest, VENDOR_PUBLIC_KEY } from '../src/data/manifest.mjs';
+import { fetchReleases } from '../src/data/github.mjs';
+import { esc, href, indexPage, releasesJson } from '../src/site.mjs';
+import { kindOf } from '../src/data/kinds.mjs';
+import { sampleGitHub, signManifest } from '../src/data/sample.mjs';
 import { build } from '../src/build.mjs';
 
 const file = { name: 'ooa-setup-1.0.0.zip', size: 10, sha256: 'a'.repeat(64) };

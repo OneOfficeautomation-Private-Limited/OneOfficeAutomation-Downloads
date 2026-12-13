@@ -6,8 +6,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSET_V, allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/render.mjs';
-import { byPlatform, mainFile } from '../src/kinds.mjs';
+import { ASSET_V, allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/site.mjs';
+import { byPlatform, mainFile } from '../src/data/kinds.mjs';
 import { build, findShots } from '../src/build.mjs';
 
 const BRAND = join(dirname(fileURLToPath(import.meta.url)), '../../../packages/brand');

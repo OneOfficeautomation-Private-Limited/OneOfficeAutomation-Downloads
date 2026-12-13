@@ -5,10 +5,10 @@
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publicKey, VENDOR_PUBLIC_KEY } from './manifest.mjs';
-import { DEFAULT_REPO, fetchReleases } from './releases.mjs';
-import { allPage, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, verifyPage } from './render.mjs';
-import { sampleGitHub } from './sample.mjs';
+import { publicKey, VENDOR_PUBLIC_KEY } from './data/manifest.mjs';
+import { DEFAULT_REPO, fetchReleases } from './data/github.mjs';
+import { allPage, indexPage, latestJson, notFoundPage, releasePage, releaseSlug, releasesJson, SHOTS, verifyPage } from './site.mjs';
+import { sampleGitHub } from './data/sample.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BRAND = resolve(here, '../../../packages/brand');

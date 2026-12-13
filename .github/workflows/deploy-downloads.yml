@@ -51,6 +51,8 @@ jobs:
       - name: Build from the GitHub releases
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # latest release only until 1.0; set the repository variable DOWNLOADS_HISTORY to on to show every release
+          DOWNLOADS_HISTORY: ${{ vars.DOWNLOADS_HISTORY }}
         run: npm run build
       - name: Set up SSH
         env:

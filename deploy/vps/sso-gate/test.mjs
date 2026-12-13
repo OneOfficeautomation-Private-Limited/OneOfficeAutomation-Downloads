@@ -487,3 +487,43 @@ test('L7: download counts from the log, for staff and admins only', async () => 
   assert.ok(fromLog > 0);
   assert.equal(c[REL]['ooa-setup-0.2.0.zip'], fromLog);
 });
+
+test('L10: a download key gets its customer\'s files without a sign-in; unknown, revoked or wrong addresses get nothing', async () => {
+  releaseFiles();
+  const good = `ooa_dl_${'A'.repeat(43)}`;
+  const gone = `ooa_dl_${'B'.repeat(43)}`;
+  lic.keys.set(good, { customer: { id: 7, name: 'Alpha' }, key: { prefix: good.slice(0, 14), name: 'Build server' }, any_licence: true, editions: ['Standard'] });
+  const script = (p, key = good, extra = {}) => fetch(`${base}${p}`, { redirect: 'manual', headers: { authorization: `Bearer ${key}`, ...extra } });
+  const nginxCheck = (uri, key = good) => fetch(`${base}/_sso/check`, { headers: { authorization: `Bearer ${key}`, 'x-original-uri': uri } });
+
+  // nginx's check: a known key, a plain /get/ address only
+  assert.equal((await nginxCheck(`/get/${REL}/ooa-setup-0.2.0.zip`)).status, 204);
+  for (const uri of ['/index.html', `/get/${REL}/../../index.html`, `/get/${REL}/..%2Findex.html`, `/get/${REL}/x.zip?y=1`, '/get/v0.2.0', `/get/${REL}/%2e%2e`, '/_files/v0.2.0/ooa-setup-0.2.0.zip']) {
+    assert.equal((await nginxCheck(uri)).status, 401, uri);
+  }
+  assert.equal((await nginxCheck(`/get/${REL}/ooa-setup-0.2.0.zip`, gone)).status, 401);
+  assert.equal((await nginxCheck(`/get/${REL}/ooa-setup-0.2.0.zip`, 'not-a-key')).status, 401);
+
+  const n = lic.reports.length; const calls = lic.keyCalls;
+  const ok = await script(`/get/${REL}/ooa-setup-0.2.0.zip`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('x-accel-redirect'), `/_files/${REL}/ooa-setup-0.2.0.zip`);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual({ ...lic.reports.at(-1), at: undefined }, { at: undefined, key_prefix: good.slice(0, 14), release: REL, file: 'ooa-setup-0.2.0.zip', rule: 'any-licence', why: 'key' });
+  assert.equal(lic.reports.length, n + 1);
+  assert.equal(logLines().at(-1).customer_id, 7);
+  assert.equal(lic.keyCalls, calls, 'the check above was kept: no new call to Licenses');
+
+  const no = await script(`/get/${REL}/ooa-customer-0.2.0.zip`);
+  assert.equal(no.status, 403);
+  assert.match(no.headers.get('content-type'), /text\/plain/);
+  assert.match(await no.text(), /Not in the licence of Alpha: ooa-customer-0\.2\.0\.zip needs Enterprise licence/);
+  const unknown = await script(`/get/${REL}/ooa-setup-0.2.0.zip`, gone);
+  assert.equal(unknown.status, 401);
+  assert.match(await unknown.text(), /Unknown or revoked download key/);
+  assert.equal((await script(`/get/${REL}/nothing.zip`)).status, 404);
+  lic.down = true;
+  try { assert.equal((await script(`/get/${REL}/ooa-setup-0.2.0.zip`, `ooa_dl_${'C'.repeat(43)}`)).status, 503); } finally { lic.down = false; }
+  // without a key and without a session: the sign-in, as before
+  assert.equal((await fetch(`${base}/get/${REL}/ooa-setup-0.2.0.zip`, { redirect: 'manual' })).status, 303);
+});

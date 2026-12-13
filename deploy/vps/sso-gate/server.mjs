@@ -26,7 +26,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { seal, unseal, idpClient, checkIdToken, portalRole, b64urlSha, sec, LOGOUT_EVENT } from './oidc.mjs';
-import { downloadsConfig, createDownloads, ruleLabel } from './downloads.mjs';
+import { downloadsConfig, createDownloads, ruleLabel, keyOf, plainGetUri } from './downloads.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -282,8 +282,10 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation
     const method = req.method ?? 'GET';
 
     if (p === '/_sso/check') {
-      const s = await sessionOf(req);
-      res.writeHead(s ? 204 : 401, { 'cache-control': 'no-store' });
+      let ok = Boolean(await sessionOf(req));
+      // a script with a download key: only for a plain /get/ address, and only a key Licenses knows
+      if (!ok && dl && keyOf(req) && plainGetUri(req.headers['x-original-uri'])) ok = Boolean(await dl.checkKey(keyOf(req)));
+      res.writeHead(ok ? 204 : 401, { 'cache-control': 'no-store' });
       return res.end();
     }
     if (p === '/_sso/wall') {
@@ -442,10 +444,28 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation
     }
     if (dl && p.startsWith('/get/') && (method === 'GET' || method === 'HEAD')) {
       const s = await sessionOf(req);
-      if (!s) return redirect(res, signInLink(p));
+      const key = s ? null : keyOf(req);
+      if (!s && !key) return redirect(res, signInLink(p));
       const parts = p.slice('/get/'.length).split('/');
       let release = ''; let file = '';
       try { [release, file] = parts.length === 2 ? parts.map(decodeURIComponent) : ['', '']; } catch { /* bad escapes: not found */ }
+      if (key) {
+        // a script: plain-text answers
+        const text = (status, body, extra = {}) => { res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra }); res.end(`${body}\n`); };
+        const ent = await dl.checkKey(key);
+        if (ent === null) return text(503, 'The licence service cannot be asked right now. Try again in a minute.', { 'retry-after': '60' });
+        if (ent === false) return text(401, 'Unknown or revoked download key.');
+        const d = await dl.decide(null, release, file, ent);
+        if (d.status === 'not-found') return text(404, 'This release file does not exist.');
+        if (d.status === 'missing') return text(404, 'This file is not on this server yet. Try again in a few minutes.');
+        if (d.status === 'denied') return text(403, `Not in the licence of ${ent.customer.name}: ${file} needs ${ruleLabel(d.rule)}.`);
+        dl.record({ keyPrefix: ent.key.prefix, customerId: ent.customer.id }, release, file, d, req);
+        res.writeHead(200, {
+          'x-accel-redirect': dl.internal(release, file), 'content-type': 'application/octet-stream',
+          'content-disposition': `attachment; filename="${file}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+        });
+        return res.end();
+      }
       const d = await dl.decide(s, release, file);
       const back = '<p><a class="btn line" href="/">Back to downloads</a></p>';
       if (d.status === 'not-found') return page(res, 404, 'Not found', `<p>This release file does not exist.</p>${back}`);

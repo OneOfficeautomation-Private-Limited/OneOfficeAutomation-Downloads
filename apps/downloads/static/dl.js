@@ -5,7 +5,9 @@
 //   - the browser check on the Verify page: the chosen file's SHA-256 is worked out here (crypto.subtle) and
 //     compared with the signed manifest's values (data-known); the file is not uploaded;
 //   - for admins of this portal only (the sign-in service's /_sso/me says "Admin"): how often each file was
-//     downloaded, from stats.json.
+//     downloaded, from stats.json;
+//   - with licence-checked downloads (links to /get/): what the person's licences allow (/_sso/entitlements); a
+//     button whose file the licences do not cover says Request access instead. Only a help: /get/ checks again.
 (function () {
   'use strict';
 
@@ -39,14 +41,29 @@
     if (!a || !a.getAttribute('data-alt-href')) return;
     var ua = navigator.userAgent || '';
     if (/Windows/i.test(ua) || /Android|iPhone|iPad/i.test(ua)) return; // phones: keep Windows, the usual install
-    a.setAttribute('href', a.getAttribute('data-alt-href'));
     var label = a.querySelector('.dl-label');
-    if (label) label.textContent = a.getAttribute('data-alt-label');
     var sr = a.querySelector('.sr-only');
     var file = document.getElementById('main-file');
+    // kept, so the licence check can go back to it when the other file is not in the person's licence
+    mainBefore = { href: a.getAttribute('href'), rule: a.getAttribute('data-rule'), label: label ? label.textContent : '', sr: sr ? sr.textContent : '', file: file ? file.textContent : '' };
+    a.setAttribute('href', a.getAttribute('data-alt-href'));
+    if (a.getAttribute('data-alt-rule')) a.setAttribute('data-rule', a.getAttribute('data-alt-rule'));
+    if (label) label.textContent = a.getAttribute('data-alt-label');
     var line = a.getAttribute('data-alt-file') || '';
     if (sr) sr.textContent = ' ' + line.split(' · ')[0];
     if (file) file.textContent = line;
+  }
+  var mainBefore = null;
+  function backToMain(a) {
+    var label = a.querySelector('.dl-label');
+    var sr = a.querySelector('.sr-only');
+    var file = document.getElementById('main-file');
+    a.setAttribute('href', mainBefore.href);
+    a.setAttribute('data-rule', mainBefore.rule);
+    if (label) label.textContent = mainBefore.label;
+    if (sr) sr.textContent = mainBefore.sr;
+    if (file) file.textContent = mainBefore.file;
+    mainBefore = null;
   }
 
   function hex(buf) {
@@ -95,6 +112,53 @@
     }).catch(function () { /* no counts: nothing changes */ });
   }
 
-  function ready() { copyButtons(); forThisSystem(); browserCheck(); countsForAdmins(); }
+  // the same words as the page and the sign-in service (src/data/rules.mjs, deploy/vps/sso-gate/downloads.mjs)
+  var FEATURES = { workflows: 'Workflows', ai_agents: 'AI agents', event_subscriptions: 'Event subscriptions', git_sync: 'Git sync', insights_business: 'Business insights', sso: 'Single sign-on' };
+  function ruleLabel(rule) {
+    if (rule === 'public') return 'Everyone signed in';
+    var p = String(rule).split(':');
+    if (p[0] === 'edition' && p[1]) return p[1].charAt(0).toUpperCase() + p[1].slice(1) + ' licence';
+    if (p[0] === 'feature' && p[1]) return 'Licence with ' + (FEATURES[p[1]] || p[1].replace(/_/g, ' '));
+    return 'Any licence';
+  }
+  function allows(rule, e) {
+    if (rule === 'public' || e.all) return true;
+    var p = String(rule).split(':');
+    if (p[0] === 'edition') return (e.editions || []).some(function (x) { return String(x).toLowerCase() === String(p[1]).toLowerCase(); });
+    if (p[0] === 'feature') return (e.features || []).indexOf(p[1]) >= 0;
+    return e.any_licence === true;
+  }
+
+  function byLicence() {
+    var links = Array.prototype.filter.call(document.querySelectorAll('a[data-rule]'), function (a) { return /^\/get\//.test(a.getAttribute('href') || ''); });
+    if (!links.length || !window.fetch) return;
+    fetch('/_sso/entitlements', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (e) {
+      // not checked (Licenses did not answer) or not complete: the buttons stay; /get/ says what to do
+      if (!e || !e.checked || !e.complete) return;
+      var ask = /^https:\/\//.test(e.request_url || '') ? e.request_url : null;
+      links.forEach(function (a) {
+        // the file for this computer is not in the licence but the usual one is: offer the usual one
+        if (a.id === 'main-download' && mainBefore && !allows(a.getAttribute('data-rule'), e) && allows(mainBefore.rule, e)) backToMain(a);
+        var rule = a.getAttribute('data-rule');
+        if (allows(rule, e)) return;
+        var needs = 'Not in your licence: needs ' + ruleLabel(rule);
+        a.classList.add('dl-request');
+        a.setAttribute('title', needs);
+        if (ask) a.setAttribute('href', ask);
+        a.removeAttribute('data-alt-href');
+        var label = a.querySelector('.dl-label');
+        if (label) label.textContent = 'Request access';
+        else {
+          var sr0 = a.querySelector('.sr-only');
+          Array.prototype.forEach.call(a.childNodes, function (n) { if (n.nodeType === 3) n.nodeValue = ''; });
+          a.insertBefore(document.createTextNode('Request access'), sr0);
+        }
+        var sr = a.querySelector('.sr-only');
+        if (sr) sr.textContent = ' for ' + sr.textContent.trim() + '. ' + needs;
+      });
+    }).catch(function () { /* nothing changes: /get/ still checks */ });
+  }
+
+  function ready() { copyButtons(); forThisSystem(); browserCheck(); countsForAdmins(); byLicence(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
 })();

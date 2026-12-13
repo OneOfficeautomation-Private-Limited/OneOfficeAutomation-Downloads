@@ -12,7 +12,7 @@ HTTPS certificate, and change nothing of the main website (`OneOfficeAutomation-
 |---|---|
 | `apps/downloads` | Static site generator: reads the GitHub releases of `OneOfficeAutomation-Customer-Build`, checks each signed manifest with the vendor public key, makes the release documents, writes the HTML pages, `releases.json`, `latest.json`, `releases.xml` (Atom) and `stats.json`. Code by job: `src/data` (where the facts come from), `src/lib` (helpers), `src/components` (parts of a page), `src/pages` (one file per page), `src/docs` (PDF, Word, PowerPoint), `src/feeds` (files for scripts). |
 | `packages/brand` | The portals' shared look A (`brand.css` plus `brand/`: logo, icons, fonts, product pictures), the same in all four portal repositories |
-| `apps/downloads/static` | `downloads.css`: the parts only this site has (hero facts, document cards, downloads table, SHA-256 boxes); `dl.js`: Copy buttons, the download for the visitor's system, the browser check, counts for admins; `releases.js`: filters and pages the releases list |
+| `apps/downloads/static` | `downloads.css`: the parts only this site has (the releases table, its phone cards, the Verify page); `dl.js`: Copy buttons, the download for the visitor's system, the browser check, counts for admins; `releases.js`: filters and pages the releases list |
 | `apps/downloads/content` | `install-guide.md`: the text of the installation guide, filled in per release |
 | `packages/portal-frame` | The shared frame (side menu, account, More sites, footer: `frame.*`) and page kit (lists and detail pages: `kit.*`), the same copy in every portal repository |
 | `deploy/vps` | `setup-portals.sh` (one-time, root), the deploy and rollback scripts run by GitHub Actions, the nginx site |
@@ -34,6 +34,12 @@ npm run build           # apps/downloads/dist from the real releases
 Until every release is 1.0 or later the site shows the latest general release only: no preview, no earlier versions, no
 releases list (and no link to one). To show every release again, build with `--history` or set `DOWNLOADS_HISTORY=on`
 (for the deploy: a repository variable passed to the build step).
+
+## The home page
+
+One table, a row per version: version, release date, the product installation file (a small Download button, its
+SHA-256 with Copy, the other files folded under "+N more files") and the four release documents as PDF / DOC / PPT
+buttons. On a phone each row becomes a card. Until 1.0 the table has one row, the latest general release.
 
 ## Release documents
 

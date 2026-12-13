@@ -1,9 +1,8 @@
-// The home page: the latest release (hero, release documents, downloads, what's new and the install steps), then,
-// with history on (after 1.0), the preview channel and earlier versions; the product pictures when they are there.
-import { mainFile } from '../data/kinds.mjs';
-import { releaseHref, versionOf } from '../data/model.mjs';
-import { esc, href, icon, size, svg, time } from '../lib/html.mjs';
-import { documentCards, downloadsTable, notesAndInstall, releaseHero, sampleNotice } from '../components/release-view.mjs';
+// The home page: a slim header naming the latest version, then the releases as one table (until 1.0 only the latest
+// general release; with history on, every release). The product pictures follow when they are there.
+import { versionOf } from '../data/model.mjs';
+import { esc, time } from '../lib/html.mjs';
+import { pageHeader, releaseTable, sampleNotice } from '../components/release-table.mjs';
 import { shell, SITE } from '../components/shell.mjs';
 
 /** Product pictures that may sit in packages/brand/brand/shots/ (1440 x 900 PNG). Each is shown only when it is there. */
@@ -27,55 +26,17 @@ ${have.map(([id, t, d]) => `<div class="item-card"><div class="thumb"><img src="
 </div></section>\n`;
 }
 
-const docLinks = (r) => (r.documents || []).filter((d) => d.id !== 'upgrade').map((d) => {
-  const f = d.formats.find((x) => x.fmt === 'pdf') || d.formats[0];
-  return `<a href="${esc(f.href)}">${esc({ notes: 'Notes', install: 'Install', deck: 'Deck' }[d.id] || d.title)}</a>`;
-}).join(' · ');
-
-/** The preview channel: one line, with history on only. */
-function previewRow(p) {
-  return `<section class="section" aria-labelledby="preview"><h2 id="preview">Preview channel</h2>
-<div class="card preview-row"><span class="badge warn">Preview</span><strong>${esc(versionOf(p))} preview</strong>
-<span class="muted">Released ${time(p.published)} · for sandbox installations, about three weeks before the general release</span>
-<a class="btn small secondary" href="${releaseHref(p)}">Open release</a></div></section>\n`;
-}
-
-/** Earlier versions: a short table, with history on only. */
-function earlierTable(list) {
-  return `<section class="section" aria-labelledby="earlier">
-<div class="section-head"><h2 id="earlier">Earlier versions</h2><a class="btn secondary" href="releases/index.html">All releases</a></div>
-<div class="dl-box"><table class="dl-table"><thead><tr><th scope="col">Version</th><th scope="col">Released</th><th scope="col">Channel</th><th scope="col">Documents</th><th scope="col">Main file</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead><tbody>
-${list.map((r) => {
-    const main = mainFile(r.files);
-    return `<tr><td data-label="Version"><a href="${releaseHref(r)}">${esc(versionOf(r))}</a></td><td data-label="Released">${time(r.published)}</td><td data-label="Channel">${r.preview ? 'Preview' : 'General'}</td>
-<td data-label="Documents">${docLinks(r) || '–'}</td><td data-label="Main file"><span class="mono">${main ? `${esc(main.name)} · ${size(main.size)}` : '–'}</span></td>
-<td class="get">${main ? `<a class="btn small secondary" href="${href(main.url)}">${svg('download')}Download<span class="sr-only"> ${esc(main.name)}</span></a>` : ''}</td></tr>`;
-  }).join('\n')}
-</tbody></table></div></section>\n`;
-}
-
-/** The "for scripts" line at the end of the page. */
-const forScripts = (root = '') => `<p class="muted small for-scripts">For scripts: <a href="${root}releases.json">releases.json</a>, <a href="${root}latest.json">latest.json</a> and the <a href="${root}releases.xml">release feed</a> (Atom).</p>\n`;
-
 export function indexPage(releases, { sample = false, shots = new Set(), history = true } = {}) {
-  const general = releases.find((r) => !r.preview);
-  const preview = history ? releases.find((r) => r.preview && (!general || r.published > general.published)) : null;
-  const lead = general || (history ? preview : null);
-  let body = sample ? sampleNotice : '';
-  let hero;
-  if (!lead) {
-    hero = `<section class="hero dl-hero"><div class="wrap"><div class="hero-text"><p class="eyebrow">Downloads</p><h1>Downloads</h1>
-<p class="lead">No releases are published yet. Come back soon.</p></div></div></section>`;
-    body += `<div class="empty">${icon('download')}<p>No releases are published yet.</p></div>\n`;
-  } else {
-    hero = releaseHero(lead, { eyebrow: lead.preview ? 'Sandbox preview' : 'Latest release' });
-    body += documentCards(lead) + downloadsTable(lead) + notesAndInstall(lead);
-    if (general && preview) body += previewRow(preview);
-  }
-  body += productShots(shots);
-  const earlier = releases.filter((r) => r !== lead && r !== preview).slice(0, 3);
-  if (history && earlier.length) body += earlierTable(earlier);
-  body += forScripts();
-  const title = lead ? `Download ONEOFFICEAUTOMATION ${versionOf(lead)} · ${SITE.title}` : SITE.title;
+  const shown = history ? releases : releases.filter((r) => !r.preview);
+  const latest = shown.find((r) => !r.preview) || null;
+  const lead = latest
+    ? `Installation files and release documents${history ? ' for every version' : ''}. Latest: <strong>${esc(versionOf(latest))}</strong>, released ${time(latest.published)}.`
+    : 'No releases are published yet. Come back soon.';
+  const hero = pageHeader({ title: 'ONEOFFICEAUTOMATION downloads', lead });
+  const body = `${sample ? sampleNotice : ''}<section class="section first" aria-labelledby="releases">
+<div class="section-head"><h2 id="releases">${history ? 'Releases' : 'Latest release'}</h2><span class="small"><a href="verify.html">Verify a download</a> · <a href="releases.xml">Release feed</a></span></div>
+${releaseTable(shown, { latest, linkVersion: history })}</section>
+${productShots(shots)}<p class="muted small for-scripts">For scripts: <a href="releases.json">releases.json</a>, <a href="latest.json">latest.json</a> and the <a href="releases.xml">release feed</a> (Atom).</p>\n`;
+  const title = latest ? `Download ONEOFFICEAUTOMATION ${versionOf(latest)} · ${SITE.title}` : SITE.title;
   return shell({ title, current: 'home', hero, body, history, scripts: ['dl.js'] });
 }

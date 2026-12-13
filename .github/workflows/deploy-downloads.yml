@@ -11,6 +11,8 @@ on:
     paths: [apps/downloads/**, packages/brand/**, packages/portal-frame/**, deploy/vps/gate/**, deploy/vps/sso-gate/**, .github/workflows/deploy-downloads.yml]
   schedule:
     - cron: '17 * * * *'
+    # once a day: deploy even when nothing else changed, so the admins' download counts (stats.json) stay fresh
+    - cron: '47 3 * * *'
   repository_dispatch:
     types: [release-published]
   workflow_dispatch:
@@ -40,11 +42,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
+      # the release documents are made with docx, pptxgenjs and pdfkit (build time only, nothing served)
+      - name: Install
+        run: npm ci --no-audit --no-fund
       - name: Tests
         run: npm test --workspace apps/downloads
       - name: Build from the GitHub releases
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # latest release only until 1.0; set the repository variable DOWNLOADS_HISTORY to on to show every release
+          DOWNLOADS_HISTORY: ${{ vars.DOWNLOADS_HISTORY }}
         run: npm run build
       - name: Set up SSH
         env:
@@ -63,13 +71,14 @@ jobs:
           PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
           cd apps/downloads/dist
-          # latest.json carries the build time, so it is left out of the fingerprint
-          find . -type f ! -name latest.json ! -name build-id.txt | sort | xargs sha256sum | sha256sum | cut -c1-64 > build-id.txt
+          # latest.json carries the build time and stats.json the download counts (refreshed by the daily run), so
+          # both are left out of the fingerprint: neither causes an hourly redeploy on its own
+          find . -type f ! -name latest.json ! -name stats.json ! -name build-id.txt | sort | xargs sha256sum | sha256sum | cut -c1-64 > build-id.txt
           NEW="$(cat build-id.txt)"
           # Read over SSH, not the public address: with the owner-only sign-in on, that answers 401.
           LIVE="$(ssh -i ~/.ssh/id_deploy -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER@$HOST" 'cat /srv/portals/downloads/current/build-id.txt' 2>/dev/null || true)"
           echo "new=$NEW live=${LIVE:-none}"
-          if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
+          if [ "$NEW" = "$LIVE" ] && [ "${{ github.event_name }}" = schedule ] && [ "${{ github.event.schedule }}" != '47 3 * * *' ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "same=false" >> "$GITHUB_OUTPUT"; fi
       - name: Package
         if: steps.diff.outputs.same != 'true'
         run: tar -czf release.tgz -C apps/downloads/dist .

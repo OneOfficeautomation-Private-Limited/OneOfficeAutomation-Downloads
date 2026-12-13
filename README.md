@@ -10,9 +10,11 @@ HTTPS certificate, and change nothing of the main website (`OneOfficeAutomation-
 
 | Folder | What's in it |
 |---|---|
-| `apps/downloads` | Static site generator: reads the GitHub releases of `OneOfficeAutomation-Customer-Build`, checks each signed manifest with the vendor public key, writes plain HTML (no scripts) and `releases.json` / `latest.json`. |
+| `apps/downloads` | Static site generator: reads the GitHub releases of `OneOfficeAutomation-Customer-Build`, checks each signed manifest with the vendor public key, makes the release documents, writes the HTML pages, `releases.json`, `latest.json`, `releases.xml` (Atom) and `stats.json`. Code by job: `src/data` (where the facts come from), `src/lib` (helpers), `src/components` (parts of a page), `src/pages` (one file per page), `src/docs` (PDF, Word, PowerPoint), `src/feeds` (files for scripts). |
 | `packages/brand` | The portals' shared look A (`brand.css` plus `brand/`: logo, icons, fonts, product pictures), the same in all four portal repositories |
-| `apps/downloads/static` | `downloads.css`: the parts only this site has (download cards, SHA-256 boxes, release timeline) |
+| `apps/downloads/static` | `downloads.css`: the parts only this site has (hero facts, document cards, downloads table, SHA-256 boxes); `dl.js`: Copy buttons, the download for the visitor's system, the browser check, counts for admins; `releases.js`: filters and pages the releases list |
+| `apps/downloads/content` | `install-guide.md`: the text of the installation guide, filled in per release |
+| `packages/portal-frame` | The shared frame (side menu, account, More sites, footer: `frame.*`) and page kit (lists and detail pages: `kit.*`), the same copy in every portal repository |
 | `deploy/vps` | `setup-portals.sh` (one-time, root), the deploy and rollback scripts run by GitHub Actions, the nginx site |
 | `.github/workflows` | `ci.yml` (tests on every pull request), `deploy-downloads.yml` |
 | `docs/SETUP.md` | Hostinger DNS, VPS and GitHub steps |
@@ -27,23 +29,44 @@ npm run build:sample    # apps/downloads/dist from made-up releases (no GitHub c
 npm run build           # apps/downloads/dist from the real releases
 ```
 
+## Latest release only, until 1.0
+
+Until every release is 1.0 or later the site shows the latest general release only: no preview, no earlier versions, no
+releases list (and no link to one). To show every release again, build with `--history` or set `DOWNLOADS_HISTORY=on`
+(for the deploy: a repository variable passed to the build step).
+
+## Release documents
+
+Every release shown gets four documents, made at build time from the release text and its files: release notes (PDF,
+Word), installation guide (PDF, Word), what's new deck (PowerPoint, PDF) and upgrade notes (PDF, Word). They are served
+from `documents/<tag>/`. Where the team attaches its own file to the GitHub release (a name with `release-notes`,
+`installation-guide`, `whats-new` or `upgrade-notes` and the same format), that file is offered instead of the made one.
+The documents read the release text's sections when it has them: `**What's new**`, `**Fixed**`, `**Known issues**`,
+`**Upgrade**`, `**Highlights**` (the Platform's `scripts/publish-customer-release.ps1` writes them). Two builds of the
+same release make the same bytes, so the documents never cause a redeploy on their own.
+
 ## Pages and product pictures
 
 The build copies `brand.css` and the `brand/` folder side by side into `dist/` (the fonts load from `brand/fonts/`).
 Product pictures go in `packages/brand/brand/shots/` (1440 x 900 PNG). Each one is optional: the build checks which are
-there and leaves out the ones that are missing. Without `console-overview.png` the home page's hero shows the release at a
-glance (version, date, files, checksum state) instead of the picture; `studio.png`, `runs.png`, `documents.png`, `agents.png`
-and `templates-store.png` add an "Inside the product" row (up to three, loaded lazily).
+there and leaves out the ones that are missing; those found make an "Inside the product" row (up to three, loaded
+lazily).
 
-The site runs no scripts (the Content-Security-Policy allows none), so a SHA-256 value is a box that selects whole on one
-click, ready to copy.
+The site runs only its own scripts, served from the site itself (the Content-Security-Policy allows nothing else):
+`frame/frame.js` on every page (the menu, the account box, the language), `dl.js` on the home, release and Verify pages,
+and `releases.js` on the releases list. Every page works without them: a SHA-256 value selects whole on one click.
+`dl.js` adds the Copy buttons; on a computer that is not Windows it offers the file for other systems in the hero; on the
+Verify page it checks a chosen file in the browser (nothing is uploaded); and for admins of this portal (the sign-in
+service's `/_sso/me` ends in "Admin") it shows how often each file was downloaded, from `stats.json`. The counts are
+public on GitHub too. `stats.json` is left out of the deploy fingerprint; a daily run refreshes it.
 
-## Sign-in gate
+## Sign-in
 
-While the portals are not open yet, downloads.oneofficeautomation.com can sit behind an owner-only sign-in: strangers see a "Coming soon" page
-at `/` and the browser's sign-in box everywhere else. It is off until the owner runs `gate.sh on` as root on the VPS.
-The files are in `deploy/vps/gate/`, the deploy workflow copies the page and the sign-in file to the server, and CI
-tests it with a real nginx. How it works, how to switch it on or off and how to change the password:
-[docs/SIGN-IN-GATE.md](docs/SIGN-IN-GATE.md).
+Since 11 Dec 2026 people sign in with their oneofficeautomation.com account, and only those with access to this portal
+see any page. A small sign-in service in front of the site does this (`deploy/vps/sso-gate/`, switched on with
+`sso-gate.sh on downloads`); how it works: [deploy/vps/sso-gate/README.md](deploy/vps/sso-gate/README.md).
+
+It replaced the owner-only sign-in gate that was on from 8 to 11 Dec. The gate's files stay in `deploy/vps/gate/` as
+the fallback; how to put it back: [docs/SIGN-IN-GATE.md](docs/SIGN-IN-GATE.md).
 
 Setting it up on the server: [docs/SETUP.md](docs/SETUP.md).

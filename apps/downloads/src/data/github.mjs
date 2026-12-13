@@ -34,7 +34,7 @@ export async function fetchReleases({ api = 'https://api.github.com', repo = DEF
       const m = listed?.get(String(a.name));
       const size = Number(a.size ?? 0);
       const sha256 = m && Number(m.size) === size && /^[0-9a-f]{64}$/i.test(String(m.sha256)) ? String(m.sha256).toLowerCase() : null;
-      return { name: String(a.name), size, url: String(a.browser_download_url), sha256 };
+      return { name: String(a.name), size, url: String(a.browser_download_url), sha256, downloads: Number(a.download_count ?? 0) };
     });
     out.push({
       tag: String(r.tag_name),

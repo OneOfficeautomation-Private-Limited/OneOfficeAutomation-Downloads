@@ -32,7 +32,7 @@ export function sampleGitHub() {
       { name: `ooa-customer-${v}.zip`, size: 148_000_000 },
       { name: `ooa-${v}-sbom.cdx.json`, size: 420_000 },
     ].map((f) => ({ ...f, sha256: sha(f.name) }));
-    const list = files.map((f) => ({ id: id++, name: f.name, size: f.size, browser_download_url: `https://github.com/example/releases/download/${tag}/${f.name}` }));
+    const list = files.map((f, i) => ({ id: id++, name: f.name, size: f.size, download_count: 40 - i * 15, browser_download_url: `https://github.com/example/releases/download/${tag}/${f.name}` }));
     const mid = id++;
     assets.set(mid, signed ? signManifest(v, files, privateKey) : '{"format":"ooa-release-1","payload":"e30=","signature":"AAAA"}');
     list.push({ id: mid, name: `ooa-${v}.manifest.json`, size: 900, browser_download_url: `https://github.com/example/releases/download/${tag}/ooa-${v}.manifest.json` });

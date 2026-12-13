@@ -6,8 +6,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSET_V, allPage, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/render.mjs';
-import { byPlatform, mainFile } from '../src/kinds.mjs';
+import { ASSET_V, allPage, atomFeed, statsJson, fileRows, indexPage, listFilters, notesHtml, notFoundPage, releasePage, releaseSlug, splitNotes, verifyPage } from '../src/site.mjs';
+import { byPlatform, mainFile } from '../src/data/kinds.mjs';
 import { build, findShots } from '../src/build.mjs';
 
 const BRAND = join(dirname(fileURLToPath(import.meta.url)), '../../../packages/brand');
@@ -28,27 +28,43 @@ test('download cards: each file on the card for its kind of system, none added, 
   assert.equal(byPlatform([]).length, 0);
 });
 
-test('home: hero with the version and the main file, cards with checksums, 3 steps, what you need', () => {
-  const html = indexPage([rel([f('ooa-setup-1.0.0.zip', 'c'.repeat(64)), f('ooa-customer-1.0.0.zip'), f('ooa-1.0.0.manifest.json')],
-    { notes: 'First.\n\n- one\n- two\n\n**Install:** download it.\n\nBuilt from x@1.' })]);
-  assert.match(html, /<p class="eyebrow">Downloads<\/p>/);
-  assert.match(html, /<h1>.*1\.0\.0<\/h1>/);
-  assert.match(html, /class="btn big" href="https:\/\/x\/ooa-setup-1\.0\.0\.zip"/);
-  assert.match(html, /href="releases\/index.html">All releases/);
-  assert.match(html, /id="files-windows"/);
-  assert.match(html, /id="files-anyos"/);
-  assert.match(html, /<code class="sha-value"[^>]*>c{64}<\/code>/);
-  assert.match(html, /not in the signed manifest/);
+test('home: hero with the facts and the main download, document cards, one downloads table, what\'s new beside 3 steps', () => {
+  const r = rel([f('ooa-setup-1.0.0.zip', 'c'.repeat(64)), f('ooa-customer-1.0.0.zip'), f('ooa-1.0.0.manifest.json'), f('release-notes-1.0.0.pdf')],
+    { notes: 'First.\n\n- one\n- two\n\n**Install:** download it.\n\nBuilt from x@1.' });
+  r.documents = [{ id: 'notes', title: 'Release notes', desc: 'd', formats: [{ fmt: 'pdf', label: 'PDF', href: '/documents/v1.0.0/ooa-1.0.0-release-notes.pdf', size: 3000, pages: 2, team: false }] }];
+  const html = indexPage([r]);
+  assert.match(html, /<p class="eyebrow">Latest release<\/p>/);
+  assert.match(html, /<h1>.*<span class="hero-version">1\.0\.0<\/span><\/h1>/);
+  for (const k of ['Version', 'Released', 'Channel', 'Checksums']) assert.match(html, new RegExp(`<dt>${k}</dt>`), k);
+  assert.match(html, /<a class="btn big light" id="main-download" href="https:\/\/x\/ooa-setup-1\.0\.0\.zip" data-alt-href="https:\/\/x\/ooa-customer-1\.0\.0\.zip"/);
+  assert.match(html, /Download for Windows/);
+  assert.match(html, /href="#downloads">Other systems/);
+  assert.match(html, /<aside class="docs-box"[\s\S]*href="\/documents\/v1\.0\.0\/ooa-1\.0\.0-release-notes\.pdf"/);
+  assert.match(html, /<section class="card doc-card"[\s\S]*2 pages · 3 KB/);
+  assert.ok(!html.match(/<section class="hero dl-hero">[\s\S]*?<\/section>/)[0].includes('All releases'), 'no list link in the hero');
+  const table = html.match(/<table class="dl-table">[\s\S]*?<\/table>/)[0];
+  assert.match(table, /Setup package<\/strong><span class="badge ok">Recommended<\/span>/);
+  assert.match(table, /<code class="sha-value" title="c{64}">c{64}<\/code><button type="button" class="copy" data-copy="c{64}" hidden>/);
+  assert.match(table, /Not in the signed manifest/);
+  assert.ok(!table.includes('manifest.json') && !table.includes('release-notes'), 'check files fold away; team documents are cards');
+  assert.match(html, /<details class="checks"><summary>Check files: signed manifest \(1\)<\/summary>/);
+  assert.match(html, /<span class="dl-count" data-count="ooa-setup-1.0.0.zip" hidden><\/span>/, 'counts wait for dl.js (admins only)');
   assert.match(html, /href="verify.html">Verify a download/);
-  const steps = html.match(/<ol class="steps">[\s\S]*?<\/ol>/)[0];
-  assert.equal(steps.match(/<li>/g).length, 3);
-  assert.match(html, /What you need/);
+  assert.equal(html.match(/<ol class="steps-list">[\s\S]*?<\/ol>/)[0].match(/<li>/g).length, 3);
   assert.match(html, /60-day evaluation/);
   assert.match(html, /<li>one<\/li><li>two<\/li>/);
   assert.ok(!html.match(/id="changed"[\s\S]*?<\/section>/)[0].includes('download it.'), 'the install paragraph shows as steps, not as a change');
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="frame/frame.js?v=${ASSET_V}">`], 'only the shared frame script');
+  assert.match(html, /<div class="pair section"><section class="card notes"/);
+  assert.match(html, /href="releases.xml">release feed/);
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="frame/frame.js?v=${ASSET_V}">`, `<script src="dl.js?v=${ASSET_V}" defer>`]);
+  assert.ok(!/style=/.test(html), 'no inline styles');
 });
 
+test('what\'s new: the release text in sections when it has them', () => {
+  const html = indexPage([rel([f('ooa-setup-1.0.0.zip')], { notes: '**What\'s new**\n- a\n\n**Fixed**\n- b\n\n**Known issues**\n- c' })]);
+  const card = html.match(/id="changed"[\s\S]*?<\/section>/)[0];
+  assert.match(card, /<ul><li>a<\/li><\/ul><h3>Fixed<\/h3><ul><li>b<\/li><\/ul><h3>Known issues<\/h3><ul><li>c<\/li><\/ul>/);
+});
 test('a release without a valid signed manifest says so and shows no checksum', () => {
   const r = [rel([f('ooa-setup-1.0.0.zip')], { signedManifest: false })];
   const html = indexPage(r);
@@ -110,7 +126,7 @@ test('all releases: the first page is built; every row waits in a template for r
   assert.deepEqual(filters.map((x) => x.name), ['product', 'channel', 'line', 'platform']);
   assert.deepEqual(filters[1].options.map((o) => o.value), ['general', 'preview']);
   assert.equal(JSON.parse(unesc(box[2]))['kit.showing'], 'Showing {from}–{to} of {total}', 'the script gets its words from the page');
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../frame/frame.js?v=${ASSET_V}">`, '<script src="../releases.js" defer>']);
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../frame/frame.js?v=${ASSET_V}">`, `<script src="../releases.js?v=${ASSET_V}" defer>`]);
 });
 
 test('the list filters offer only what the releases have; tags never climb out of /releases/', () => {
@@ -125,36 +141,31 @@ test('the list filters offer only what the releases have; tags never climb out o
   assert.equal(releaseSlug('..'), 'release');
 });
 
-test('a release page: fields, what changed, files with checksums, newer and older release', () => {
+test('a release page: the same design as the home page; newer and older release with history on', () => {
   const [newer, r, older] = many(3);
   const html = releasePage(r, { newer, older });
-  assert.match(html, /<div class="ok-page-kit ok-detail">/);
-  assert.match(html, /<h1 class="ok-title">ONEOFFICEAUTOMATION 1.1.0<\/h1>/);
-  for (const k of ['Version', 'Tag', 'Released', 'Channel', 'Checksums', 'Files', 'Main file', 'Release page']) assert.match(html, new RegExp(`<dt>${k}</dt>`), k);
-  assert.match(html, /<h2>What changed<\/h2>/);
-  assert.match(html, /<h2>Files<\/h2>/);
+  assert.match(html, /<p class="eyebrow">Release<\/p>/);
+  assert.match(html, /<span class="hero-version">1.1.0<\/span>/);
+  for (const k of ['Version', 'Released', 'Channel', 'Checksums']) assert.match(html, new RegExp(`<dt>${k}</dt>`), k);
+  assert.match(html, /<h2 id="dl-title">Downloads<\/h2>/);
+  assert.match(html, /<h2 id="changed">What's new in 1.1.0<\/h2>/);
   assert.match(html, /<code class="sha-value"[^>]*>e{64}<\/code>/);
   assert.match(html, /href="https:\/\/x\/ooa-setup-1.1.0.zip"/);
-  assert.match(html, /<nav class="ok-prevnext"><a href="\/releases\/v1.0.0\/"><span>Newer release<\/span>ONEOFFICEAUTOMATION 1.0.0<\/a><a href="\/releases\/v1.2.0\/"><span>Older release<\/span>/);
+  assert.match(html, /<nav class="prevnext" aria-label="Other releases"><a href="\/releases\/v1.0.0\/"><span>Newer release<\/span>ONEOFFICEAUTOMATION 1.0.0<\/a><a class="older" href="\/releases\/v1.2.0\/"><span>Older release<\/span>/);
   assert.match(html, /href="\.\.\/\.\.\/verify.html">Verify a download/);
-  assert.match(html, /href="\.\.\/\.\.\/frame\/kit.css\?v=[0-9a-f]{10}"/);
   assert.equal((html.match(/<h1[ >]/g) || []).length, 1);
   assert.ok(!/style=/.test(html));
-  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../../frame/frame.js?v=${ASSET_V}">`]);
-  assert.match(indexPage(many(4)), /href="releases\/v1.2.0\/"/, 'earlier versions on the home page open their own page');
+  assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), [`<script src="../../frame/frame.js?v=${ASSET_V}">`, `<script src="../../dl.js?v=${ASSET_V}" defer>`]);
+  assert.ok(!releasePage(r, { newer, older, history: false }).includes('prevnext'), 'until 1.0: no newer or older');
+  assert.match(indexPage(many(4)), /href="\/releases\/v1.2.0\/"/, 'earlier versions on the home page open their own page');
 });
-
-test('product pictures are optional: the at-a-glance panel stands in for a missing hero picture', () => {
+test('product pictures are optional: Inside the product only with pictures there', () => {
   const r = [rel([f('ooa-setup-1.0.0.zip')])];
-  const without = indexPage(r);
-  assert.ok(!without.includes('brand/shots/'));
-  assert.match(without, /This release at a glance/);
+  assert.ok(!indexPage(r).includes('brand/shots/'));
   const withShot = indexPage(r, { shots: new Set(['console-overview', 'studio']) });
-  assert.match(withShot, /<figure class="shot">[\s\S]*<img src="brand\/shots\/console-overview.png" width="1440" height="900" alt="[^"]+">/);
+  assert.match(withShot, /<img src="brand\/shots\/console-overview.png" width="1440" height="900" loading="lazy" alt="[^"]+">/);
   assert.match(withShot, /<img src="brand\/shots\/studio.png" width="1440" height="900" loading="lazy" alt="[^"]+">/);
-  assert.ok(!withShot.includes('This release at a glance'));
 });
-
 test('release notes: a safe subset of Markdown', () => {
   const n = splitNotes('Intro\r\n\r\n**Install:** x\r\n\r\nBuilt from abc.');
   assert.equal(n.changes, 'Intro');
@@ -197,7 +208,7 @@ test('the shared frame: the person from the sign-in service, the tree with icons
     for (const css of ['frame/frame.css', 'frame/kit.css']) assert.match(html, new RegExp(`<link rel="stylesheet" href="[./]*${css}[?]v=${ASSET_V}">`), css);
     // only scripts from this site, no inline styles or scripts
     assert.ok(!/style=|<style|<script>/.test(html), 'no inline styles or scripts');
-    for (const m of html.matchAll(/<script([^>]*)>/g)) assert.match(m[1], /^ src="[./]*(frame\/frame|releases)\.js(\?v=[0-9a-f]{10})?"( defer)?$/, 'scripts only from this site');
+    for (const m of html.matchAll(/<script([^>]*)>/g)) assert.match(m[1], /^ src="[./]*(frame\/frame|releases|dl)\.js(\?v=[0-9a-f]{10})?"( defer)?$/, 'scripts only from this site');
   }
   assert.match(notFoundPage(), /href="\/brand.css\?v=/, '404 is served at any address, so its links start at the root');
   assert.match(allPage([]), /href="\.\.\/brand.css\?v=/);
@@ -215,7 +226,7 @@ test('the build copies brand.css with its brand folder, and shows product pictur
   const brand = await mkdtemp(join(tmpdir(), 'ooa-brand-'));
   try {
     assert.equal((await findShots(join(brand, 'nothing-here'))).size, 0, 'a missing folder is fine');
-    await build({ out, sample: true });
+    await build({ out, sample: true, history: true });
     for (const p of ['brand.css', 'downloads.css', 'brand/logo.svg', 'brand/favicon.svg', 'brand/apple-touch-icon.png',
       'brand/fonts/inter-latin-wght-normal.woff2', 'brand/fonts/poppins-latin-700-normal.woff2'])
       assert.ok((await stat(join(out, p))).size > 0, p);
@@ -231,9 +242,31 @@ test('the build copies brand.css with its brand folder, and shows product pictur
     assert.deepEqual([...await findShots(brand)], ['console-overview']);
     await build({ out, sample: true, brandDir: brand });
     assert.ok((await stat(join(out, 'brand', 'shots', 'console-overview.png'))).isFile());
-    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /<figure class="shot">/);
+    assert.match(await readFile(join(out, 'index.html'), 'utf8'), /brand\/shots\/console-overview.png/);
   } finally {
     await rm(out, { recursive: true, force: true });
     await rm(brand, { recursive: true, force: true });
   }
+});
+
+test('verify page: macOS command, and the browser check with the signed checksums of the releases shown', () => {
+  const r = rel([f('ooa-setup-1.0.0.zip', 'a'.repeat(64)), f('ooa-1.0.0.msi')]);
+  const html = verifyPage({ releases: [r] });
+  assert.match(html, /shasum -a 256 /);
+  assert.match(html, /certutil -hashfile /);
+  assert.match(html, /sha256sum /);
+  const box = html.match(/<section class="card check-here" id="check-here" aria-labelledby="v-browser" data-known="([^"]+)" hidden>/);
+  assert.deepEqual(JSON.parse(unesc(box[1])), [{ name: 'ooa-setup-1.0.0.zip', sha256: 'a'.repeat(64), version: '1.0.0' }], 'only files with a checksum');
+  assert.match(html, /<script src="dl.js\?v=[0-9a-f]{10}" defer>/);
+  assert.ok(!verifyPage().includes('check-here'), 'no checksums: no browser check');
+});
+
+test('the Atom feed and the download counts', () => {
+  const rs = [rel([{ ...f('ooa-setup-1.0.0.zip'), downloads: 7 }], { notes: 'One <b>&</b> two.' })];
+  const xml = atomFeed(rs);
+  assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+  assert.match(xml, /<id>https:\/\/downloads.oneofficeautomation.com\/releases\/v1.0.0\/<\/id>/);
+  assert.match(xml, /<updated>2026-11-20T09:00:00Z<\/updated>/, 'the newest release date, not the build time');
+  assert.match(xml, /<summary>One &lt;b&gt;&amp;&lt;\/b&gt; two.<\/summary>/);
+  assert.deepEqual(JSON.parse(statsJson(rs)), { 'v1.0.0': { 'ooa-setup-1.0.0.zip': 7 } });
 });

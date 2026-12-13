@@ -8,6 +8,8 @@
 # Each file is downloaded from GitHub, checked (the size, and the signed manifest's SHA-256 when it has one), sent
 # under a hidden temporary name and then renamed, so a half-sent file is never handed out. Nothing is deleted: the
 # folder of a release the site no longer shows stays, so an earlier build can still be rolled back to.
+# Since L8 the installers are not on GitHub: the release script (Platform publish-customer-release.ps1) copies them
+# to the same folder. For those (no GitHub address in the list) this only checks they are there.
 # Needs: ~/.ssh/id_deploy and ~/.ssh/known_hosts, HOST, USER, PORT, LIST.
 set -euo pipefail
 
@@ -28,10 +30,15 @@ const there = new Map(fs.readFileSync(have, "utf8").split("\n").filter(Boolean).
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$/;
 for (const f of JSON.parse(fs.readFileSync(list, "utf8"))) {
   if (!NAME.test(f.release) || !NAME.test(f.name)) { console.error(`skipped, not a safe name: ${f.release}/${f.name}`); continue; }
+  const have = there.get(`${f.release}/${f.name}`) === Number(f.size);
+  // only on the server (the release script copied it there; GitHub does not hold it): check, never fetch
+  if (f.url === null) { if (!have) console.log(`::warning::${f.release}/${f.name} is not on the server: run the upload of the release script again; until then its Download link answers Not on this server yet`); continue; }
   if (!/^https:\/\//.test(f.url)) { console.error(`skipped, no https address: ${f.release}/${f.name}`); continue; }
-  if (there.get(`${f.release}/${f.name}`) === Number(f.size)) continue;
+  if (have) continue;
   console.log([f.release, f.name, Number(f.size), /^[0-9a-f]{64}$/.test(f.sha256 ?? "") ? f.sha256 : "-", f.url].join("\t"));
-}' "$LIST" "$W/have" > "$W/todo"
+}' "$LIST" "$W/have" > "$W/todo.all"
+grep '^::warning::' "$W/todo.all" || true
+grep -v '^::warning::' "$W/todo.all" > "$W/todo" || true
 
 n=0
 while IFS=$'\t' read -r rel name size sha url; do

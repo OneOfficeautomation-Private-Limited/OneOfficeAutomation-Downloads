@@ -52,6 +52,11 @@ server, or shows "Not in your licence" with Request access (`deploy/vps/sso-gate
 
 Off (the default), the buttons go to GitHub as before. The build always writes `rules.json`, which the sign-in service reads.
 
+Since L8 the installers are not attached to the public GitHub releases: the release script (Platform
+`publish-customer-release.ps1`) copies them to the server's private folder, and GitHub keeps the signed manifest and
+the software bill of materials. The site lists every file of the signed manifest; one that GitHub does not hold
+always gets its `/get/` link, and the deploy only checks that it is on the server.
+
 ## The home page
 
 One table, a row per version: version, release date, the product installation file (a small Download button, its

@@ -7,7 +7,7 @@
 #
 # The whole picture: README.md next to this. What "on" does, each part checked before it is kept:
 #   - the settings file /srv/portals/<app>/shared/sso.env must exist (SSO_CLIENT_SECRET and SSO_KEY in it);
-#   - the service (server.mjs, oidc.mjs, assets/) goes to /srv/portals/<app>/sso-gate and runs under PM2 as the
+#   - the service (server.mjs, oidc.mjs, downloads.mjs, assets/) goes to /srv/portals/<app>/sso-gate and runs under PM2 as the
 #     deploy user (ooa-sso-<app>), on 127.0.0.1:<port>; it must answer /_sso/healthz;
 #   - /etc/nginx/snippets/ooa-portal-sso-<app>.conf from nginx/sso.conf;
 #   - the portal's HTTPS server block gets one marked include line. The owner-only gate (gate.sh) of that site is
@@ -54,6 +54,7 @@ app_info() {
   DIR="$PORTALS/$1/sso-gate"
   ENVF="$PORTALS/$1/shared/sso.env"
   PM2NAME="ooa-sso-$1"
+  FILES="$PORTALS/$1/files"
 }
 
 is_on() { grep -q "; # $MARK\$" "$1"; }
@@ -128,7 +129,7 @@ install_service() {
   echo "==> The sign-in service in $DIR"
   install -d -m 750 "$DIR"
   rm -rf "$DIR/assets"
-  cp -r "$HERE/server.mjs" "$HERE/oidc.mjs" "$HERE/assets" "$DIR/"
+  cp -r "$HERE/server.mjs" "$HERE/oidc.mjs" "$HERE/downloads.mjs" "$HERE/assets" "$DIR/"
   # the shared portal frame (the sign-in page's side rail), when the repository is there beside this folder
   if [ -f "$HERE/../../../packages/portal-frame/frame.mjs" ]; then
     install -d -m 750 "$DIR/frame"
@@ -155,7 +156,7 @@ sso_on() {
   echo "==> Sign-in with oneofficeautomation.com in front of $HOST"
   install -d -m 755 "$SNIPPETS"
   { printf '# %s for %s, made by sso-gate.sh from deploy/vps/sso-gate/nginx/sso.conf: change it there, not here.\n' "$MARK" "$HOST"
-    sed "s#@PORT@#$PORT#g" "$HERE/nginx/sso.conf"; } > "$SNIP"
+    sed -e "s#@PORT@#$PORT#g" -e "s#@FILES@#$FILES#g" "$HERE/nginx/sso.conf"; } > "$SNIP"
   chmod 644 "$SNIP"
   backup
   if is_on "$SITE"; then

@@ -20,6 +20,7 @@ cleanup() {
   if [ -f "$W/svc.pid" ]; then kill "$(cat "$W/svc.pid")" 2>/dev/null || true; fi
   nginx -p "$W" -c "$W/nginx.conf" -e "$W/error.log" -s stop 2>/dev/null || true
   if [ -n "$UP_PID" ]; then kill "$UP_PID" 2>/dev/null || true; fi
+  if [ -n "${LIC_PID:-}" ]; then kill "$LIC_PID" 2>/dev/null || true; fi
   rm -rf "$W"
 }
 trap cleanup EXIT
@@ -148,6 +149,25 @@ SSO_KEY=$(openssl rand -hex 32)
 SSO_PORT=$SPORT
 SSO_DATA=$SESS
 ENVF
+LIC_PID=""
+if [ "$APP" = downloads ]; then
+  # licence-checked downloads (downloads.mjs): a stand-in Licenses portal (a fixed answer), the private folder, the rules
+  LPORT=3199
+  mkdir -p "$W/lic/api/service" "$W/srv/$APP/files/v0.2.0"
+  echo '{"email":"a@b.c","staff":false,"complete":true,"customers":[],"editions":["Standard"],"features":["sso"],"any_licence":true}' > "$W/lic/api/service/entitlements"
+  python3 -m http.server "$LPORT" --bind 127.0.0.1 --directory "$W/lic" >/dev/null 2>&1 &
+  LIC_PID=$!
+  printf 'REAL FILE 0123456789' > "$W/srv/$APP/files/v0.2.0/ooa-setup-0.2.0.zip"
+  printf 'REAL FILE' > "$W/srv/$APP/files/v0.2.0/ooa-customer-0.2.0.zip"
+  echo '{"v0.2.0":{"ooa-setup-0.2.0.zip":"any-licence","ooa-customer-0.2.0.zip":"edition:Enterprise"}}' > "$W/srv/$APP/current/rules.json"
+  cat >> "$W/srv/$APP/shared/sso.env" <<ENVF
+DL_LICENSES_URL=http://127.0.0.1:$LPORT
+SERVICE_KEY_DOWNLOADS=test-downloads-service-key
+DL_FILES=$W/srv/$APP/files
+DL_RULES=$W/srv/$APP/current/rules.json
+DL_LOG=$W/srv/$APP/shared/downloads.log
+ENVF
+fi
 # a signed-in person: a session in the session file (the service reads it at start)
 TOKEN="test-session-token-1234567890"
 KEYHASH="$(printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1)"
@@ -212,6 +232,23 @@ check "port 80 still sends to HTTPS" "$code" 301
 echo "==> Signed in"
 check "content page" "$(get "$PAGE" "$COOKIE")" 200 "REAL"
 check "the site's own security headers are kept" "$(get "$PAGE" "$COOKIE")" 200 "" "Content-Security-Policy"
+
+if [ "$APP" = downloads ]; then
+  echo "==> Licence-checked downloads"
+  F=/get/v0.2.0/ooa-setup-0.2.0.zip
+  check "signed out: a release file gives the sign-in page" "$(get "$F")" 401 "data-ooa-sso"
+  refuse "signed out: no file" "$(get "$F")"
+  check "with a licence: the file, from the private folder" "$(get "$F" "$COOKIE")" 200 "REAL FILE" "Content-Disposition: attachment"
+  if grep -qi 'X-Accel-Redirect' "$H"; then echo "  FAIL  the internal address is shown"; FAILS=$((FAILS + 1)); else echo "  ok    the internal address is not shown"; fi
+  check "a resumed download (Range)" "$(get "$F" "$COOKIE" '-r 10-')" 206 "0123456789"
+  check "not in the licence: the page says so, no file" "$(get /get/v0.2.0/ooa-customer-0.2.0.zip "$COOKIE")" 403 "Not in your licence"
+  refuse "not in the licence gives nothing away" "$(get /get/v0.2.0/ooa-customer-0.2.0.zip "$COOKIE")"
+  refuse "the private folder is not reachable from outside" "$(get /_files/v0.2.0/ooa-customer-0.2.0.zip "$COOKIE")"
+  refuse "nor with path tricks" "$(get "/get/../_files/v0.2.0/ooa-customer-0.2.0.zip" "$COOKIE" --path-as-is)"
+  refuse "nor through /get/ with an escaped climb" "$(get "/get/v0.2.0/..%2F..%2Ffiles%2Fv0.2.0%2Fooa-customer-0.2.0.zip" "$COOKIE" --path-as-is)"
+  check "what the page script reads" "$(get /_sso/entitlements "$COOKIE")" 200 '"any_licence":true'
+  check "each download is logged once" "$(grep -c '"file":"ooa-setup-0.2.0.zip"' "$W/srv/$APP/shared/downloads.log")" 1
+fi
 
 echo "==> On again changes nothing"
 bash "$HERE/sso-gate.sh" on "$APP" >/dev/null

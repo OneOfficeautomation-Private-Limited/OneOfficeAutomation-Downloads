@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync, rmSync, mkdtempSync } from 'node:fs';
+import { readFileSync, rmSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
@@ -84,13 +84,29 @@ let svc; let base; let dir;
 const env = () => ({
   SSO_PORTAL: 'docs', SSO_SITE_NAME: 'Docs', SSO_BASE_URL: base, SSO_ISSUER: idp.issuer, SSO_CLIENT_ID: CLIENT, SSO_CLIENT_SECRET: SECRET,
   SSO_KEY: KEY, SSO_PORT: '0', SSO_DATA: path.join(dir, 'sessions.json'),
+  // licence-checked downloads (downloads.mjs), against the fake Licenses below
+  DL_LICENSES_URL: 'https://licenses.test', SERVICE_KEY_DOWNLOADS: LIC_KEY, DL_FILES: path.join(dir, 'files'),
+  DL_RULES: path.join(dir, 'rules.json'), DL_LOG: path.join(dir, 'downloads.log'),
 });
+// ---------- the fake Licenses portal (GET /api/service/entitlements) ----------
+const LIC_KEY = 'downloads-service-key-for-tests';
+const lic = { calls: 0, down: false, by: new Map() };
+const fetchLicenses = async (url, init) => {
+  lic.calls++;
+  if (lic.down) throw new Error('connect ECONNREFUSED');
+  const u = new URL(url);
+  if (u.origin !== 'https://licenses.test' || u.pathname !== '/api/service/entitlements') return new Response('{}', { status: 404 });
+  if (init.headers.authorization !== `Bearer ${LIC_KEY}`) return new Response('{"error":"unauthorised"}', { status: 401 });
+  const email = u.searchParams.get('email');
+  const e = lic.by.get(email) ?? {};
+  return Response.json({ email, staff: false, partner: null, complete: true, customers: [], editions: [], features: [], any_licence: false, ...e });
+};
 const KEY = randomBytes(32).toString('hex');
 async function start() {
   const probe = http.createServer(); await new Promise((r) => probe.listen(0, '127.0.0.1', r));
   const port = probe.address().port; await new Promise((r) => probe.close(r));
   base = `http://127.0.0.1:${port}`;
-  svc = createService(configFromEnv(env()), { log: quiet });
+  svc = createService(configFromEnv(env()), { log: quiet, fetchLicenses });
   await new Promise((r) => svc.server.listen(port, '127.0.0.1', r));
 }
 const stop = () => new Promise((r) => { svc.server.close(r); svc.server.closeAllConnections(); });
@@ -292,15 +308,137 @@ test('sessions last over a restart (the session file)', async () => {
   const { b } = await signIn('sub-10', reader('ten@t.test'));
   await stop();
   const port = new URL(base).port;
-  svc = createService(configFromEnv(env()), { log: quiet });
+  svc = createService(configFromEnv(env()), { log: quiet, fetchLicenses });
   await new Promise((r) => svc.server.listen(Number(port), '127.0.0.1', r));
   await new Promise((r) => setTimeout(r, 200)); // the client notices its old connections are gone
   assert.equal(await b.check(), 204);
 });
 
 test('the service uses only Node and its own oidc.mjs', () => {
-  for (const f of ['server.mjs', 'oidc.mjs']) {
+  for (const f of ['server.mjs', 'oidc.mjs', 'downloads.mjs']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
-    for (const m of src.matchAll(/^import .* from '([^']+)';$/gm)) assert.ok(m[1].startsWith('node:') || m[1] === './oidc.mjs', `${f} imports ${m[1]}`);
+    for (const m of src.matchAll(/^import .* from '([^']+)';$/gm)) assert.ok(m[1].startsWith('node:') || ['./oidc.mjs', './downloads.mjs'].includes(m[1]), `${f} imports ${m[1]}`);
   }
+});
+
+// ---------- licence-checked downloads (downloads.mjs) ----------
+const REL = 'v0.2.0';
+function releaseFiles() {
+  mkdirSync(path.join(dir, 'files', REL), { recursive: true });
+  for (const f of ['ooa-setup-0.2.0.zip', 'ooa-customer-0.2.0.zip', 'ooa-0.2.0-sbom.cdx.json']) writeFileSync(path.join(dir, 'files', REL, f), 'x');
+  writeFileSync(path.join(dir, 'rules.json'), JSON.stringify({ [REL]: {
+    'ooa-setup-0.2.0.zip': 'any-licence', 'ooa-customer-0.2.0.zip': 'edition:Enterprise', 'ooa-0.2.0-sbom.cdx.json': 'public',
+    'ooa-not-copied-0.2.0.zip': 'any-licence', 'odd.zip': 'staff-only',
+  } }));
+}
+const logLines = () => (existsSync(path.join(dir, 'downloads.log')) ? readFileSync(path.join(dir, 'downloads.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+test('download settings: off without DL_LICENSES_URL; all needed once it is set', async () => {
+  const { DL_LICENSES_URL, SERVICE_KEY_DOWNLOADS, ...plain } = env();
+  assert.equal(configFromEnv(plain).downloads, null);
+  assert.throws(() => configFromEnv({ ...plain, DL_LICENSES_URL: 'https://licenses.test' }), /SERVICE_KEY_DOWNLOADS/);
+  assert.throws(() => configFromEnv({ ...env(), DL_FILES: 'files' }), /DL_FILES/);
+  const c = configFromEnv(env()).downloads;
+  assert.equal(c.requestUrl, 'https://licenses.test/requests/new');
+  const { allows } = await import('./downloads.mjs');
+  assert.equal(allows('edition:Enterprise', { editions: ['Enterprise'] }), true);
+  assert.equal(allows('edition:enterprise', { editions: ['Enterprise'] }), true);
+  assert.equal(allows('feature:workflows', { features: ['sso'] }), false);
+  assert.equal(allows('any-licence', { any_licence: false, staff: true }), true);
+  assert.equal(allows('nonsense', { any_licence: true }), false);
+});
+
+test('downloads: signed out goes to sign-in; a licence lets the file through nginx; the rule is checked', async () => {
+  releaseFiles();
+  const out = browser();
+  const so = await out.go(`/get/${REL}/ooa-setup-0.2.0.zip`);
+  assert.equal(so.status, 303);
+  assert.equal(so.location, `/_sso/signin?next=${encodeURIComponent(`/get/${REL}/ooa-setup-0.2.0.zip`)}`);
+
+  lic.by.set('cust@t.test', { any_licence: true, editions: ['Standard'], features: ['workflows', 'sso'] });
+  const { b } = await signIn('sub-dl1', reader('cust@t.test'));
+  const calls = lic.calls;
+  const ok = await b.go(`/get/${REL}/ooa-setup-0.2.0.zip`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('x-accel-redirect'), `/_files/${REL}/ooa-setup-0.2.0.zip`);
+  assert.equal(ok.headers.get('content-disposition'), 'attachment; filename="ooa-setup-0.2.0.zip"');
+  assert.match(ok.headers.get('cache-control'), /no-store/);
+  const line = logLines().at(-1);
+  assert.deepEqual({ ...line, at: undefined }, { at: undefined, email: 'cust@t.test', sub: 'sub-dl1', release: REL, file: 'ooa-setup-0.2.0.zip', rule: 'any-licence', why: 'licence' });
+
+  const no = await b.go(`/get/${REL}/ooa-customer-0.2.0.zip`);
+  assert.equal(no.status, 403);
+  assert.match(no.text, /Not in your licence/);
+  assert.match(no.text, /needs: Enterprise licence/);
+  assert.match(no.text, /href="https:\/\/licenses\.test\/requests\/new"[^>]*>Request access|>Request access/);
+  assert.equal(no.headers.get('x-accel-redirect'), null);
+  assert.equal(lic.calls, calls + 1, 'the answer is kept: one call to Licenses for both');
+
+  // the public file needs no licence; a resumed download (Range not from 0) is not logged again
+  const before = logLines().length;
+  const pub = await b.go(`/get/${REL}/ooa-0.2.0-sbom.cdx.json`);
+  assert.equal(pub.status, 200);
+  await b.go(`/get/${REL}/ooa-setup-0.2.0.zip`, { headers: { range: 'bytes=100-' } });
+  assert.equal(logLines().length, before + 1);
+  assert.equal(logLines().at(-1).why, 'public');
+});
+
+test('downloads: not found, path tricks, a file not copied yet, an unknown rule word is any licence', async () => {
+  releaseFiles();
+  lic.by.set('cust2@t.test', { any_licence: true });
+  const { b } = await signIn('sub-dl2', reader('cust2@t.test'));
+  for (const p of [`/get/${REL}/nothing.zip`, '/get/v9/ooa-setup-0.2.0.zip', `/get/${REL}/..%2Frules.json`, '/get/..%2F..%2Fetc/passwd', `/get/${REL}/.hidden`, `/get/${REL}`, `/get/${REL}/a/b`]) {
+    const r = await b.go(p);
+    assert.equal(r.status, 404, p);
+    assert.equal(r.headers.get('x-accel-redirect'), null, p);
+  }
+  const missing = await b.go(`/get/${REL}/ooa-not-copied-0.2.0.zip`);
+  assert.equal(missing.status, 404);
+  assert.match(missing.text, /Not on this server yet/);
+  const odd = await b.go(`/get/${REL}/odd.zip`);
+  assert.equal(odd.status, 404, 'allowed (any licence), but not in the folder');
+});
+
+test('downloads: staff and admins pass every rule without asking Licenses; Licenses down or partial: try again', async () => {
+  releaseFiles();
+  const calls = lic.calls;
+  const staff = await signIn('sub-dl3', reader('emp@t.test', { ooa_staff: true }));
+  assert.equal((await staff.b.go(`/get/${REL}/ooa-customer-0.2.0.zip`)).status, 200);
+  const admin = await signIn('sub-dl4', reader('adm@t.test', { ooa_portals: [{ portal: 'docs', role: 'admin' }] }));
+  assert.equal((await admin.b.go(`/get/${REL}/ooa-customer-0.2.0.zip`)).status, 200);
+  assert.equal(lic.calls, calls);
+  assert.deepEqual(logLines().slice(-2).map((l) => l.why), ['staff', 'admin']);
+
+  const down = await signIn('sub-dl5', reader('down@t.test'));
+  lic.down = true;
+  try {
+    const r = await down.b.go(`/get/${REL}/ooa-setup-0.2.0.zip`);
+    assert.equal(r.status, 503);
+    assert.match(r.text, /could not be checked/);
+    assert.equal(r.headers.get('retry-after'), '60');
+  } finally { lic.down = false; }
+  // not cached after a failure: the next try asks again and goes through
+  lic.by.set('down@t.test', { any_licence: true });
+  assert.equal((await down.b.go(`/get/${REL}/ooa-setup-0.2.0.zip`)).status, 200);
+
+  // the partner side could not be read: a "no" might be wrong, so try again; a "yes" is still a yes
+  lic.by.set('part@t.test', { any_licence: true, complete: false });
+  const part = await signIn('sub-dl6', reader('part@t.test'));
+  assert.equal((await part.b.go(`/get/${REL}/ooa-customer-0.2.0.zip`)).status, 503);
+  assert.equal((await part.b.go(`/get/${REL}/ooa-setup-0.2.0.zip`)).status, 200);
+});
+
+test('/_sso/entitlements: what the page script needs; 401 signed out', async () => {
+  assert.equal((await browser().go('/_sso/entitlements')).status, 401);
+  lic.by.set('ent@t.test', { any_licence: true, editions: ['Standard'], features: ['sso'] });
+  const { b } = await signIn('sub-dl7', reader('ent@t.test'));
+  const r = await b.go('/_sso/entitlements');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(JSON.parse(r.text), { checked: true, all: false, any_licence: true, editions: ['Standard'], features: ['sso'], complete: true, request_url: 'https://licenses.test/requests/new' });
+  const staff = await signIn('sub-dl8', reader('emp2@t.test', { ooa_staff: true }));
+  assert.equal(JSON.parse((await staff.b.go('/_sso/entitlements')).text).all, true);
+  const nobody = await signIn('sub-dl9', reader('nobody@t.test'));
+  lic.down = true;
+  try { assert.equal(JSON.parse((await nobody.b.go('/_sso/entitlements')).text).checked, false); } finally { lic.down = false; }
 });

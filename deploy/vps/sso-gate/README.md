@@ -29,6 +29,7 @@ are the identity contract (Platform repo, `docs/integration/identity-contract.md
 | File | What it is |
 |---|---|
 | `server.mjs` | The service. Settings from the environment (the settings file). |
+| `downloads.mjs` | Licence-checked downloads (downloads portal only, on with `DL_LICENSES_URL`): below. |
 | `oidc.mjs` | Sealing, the .com client, the ID token check: a copy of the tested functions in portal-core's `modules/sso.mjs` (Store and Support repos). Keep them the same. |
 | `assets/` | The page's look: logo, CSS, fonts (same look as the portals). |
 | `nginx/sso.conf` | The nginx rules; `sso-gate.sh` writes `/etc/nginx/snippets/ooa-portal-sso-<app>.conf` from it. |
@@ -57,6 +58,34 @@ SSO_DATA=/srv/portals/docs/shared/sso-sessions.json
 The registry entry on .com (admin → Portals → the portal): sign-in return address `https://<app>.oneofficeautomation.com/_sso/callback`,
 after sign-out `https://<app>.oneofficeautomation.com/_sso/signed-out`, sign-out call
 `https://<app>.oneofficeautomation.com/api/sso/backchannel-logout`. Then switch the entry on.
+
+## Licence-checked downloads (downloads only)
+
+With these lines in `/srv/portals/downloads/shared/sso.env` the service also answers `/get/<release>/<file>`:
+
+```
+DL_LICENSES_URL=https://licenses.oneofficeautomation.com
+SERVICE_KEY_DOWNLOADS=<the same value as SERVICE_KEY_DOWNLOADS in the Licenses settings file; openssl rand -hex 32>
+DL_FILES=/srv/portals/downloads/files
+DL_RULES=/srv/portals/downloads/current/rules.json
+DL_LOG=/srv/portals/downloads/shared/downloads.log
+```
+
+(`DL_REQUEST_URL`, the Request access link, is `<DL_LICENSES_URL>/requests/new` unless set.) Without
+`DL_LICENSES_URL` nothing changes: `/get/` answers Not found, and Docs never needs these lines.
+
+- The file's rule comes from `rules.json` of the live site (the build writes it from each signed manifest):
+  `public`, `any-licence`, `edition:<Edition>` or `feature:<feature>`.
+- Staff (`ooa_staff`) and this portal's admins pass every rule. Everyone else: the service asks the Licenses portal
+  (`GET /api/service/entitlements?email=`, Bearer `SERVICE_KEY_DOWNLOADS`) and keeps the answer 10 minutes.
+- Allowed: one JSON line in `DL_LOG` (a resumed download is not counted again), then nginx sends the file from
+  `DL_FILES` through the internal `/_files/` location (`X-Accel-Redirect`; no browser can ask for `/_files/`).
+- Not allowed: "Not in your licence" with **Request access**. Licenses cannot be reached, or answered without the
+  partner side (`complete: false`) and the rule is not met: "try again" (503), never a wrong no.
+- `/_sso/entitlements` tells the page's script what the person may download, so the buttons say Download or
+  Request access. It is only a help: `/get/` checks every time.
+- After adding the lines: `sudo bash sso-gate.sh on downloads`. It writes the nginx rules for `/get/` and `/_files/`
+  and reloads the service with the new settings.
 
 ## Switching
 

@@ -15,15 +15,18 @@
 //   /_sso/assets/*   the page's look (logo, CSS, fonts)
 //   /_sso/me         who is signed in, for the shared portal frame (packages/portal-frame): { name, detail } or 401
 //   POST /api/sso/backchannel-logout   .com signs a person out (logout_token, by sid or sub)
+//   /get/<release>/<file>, /_sso/entitlements   licence-checked downloads (downloads.mjs; only with DL_LICENSES_URL)
 //
 // Settings (environment, from the settings file): SSO_PORTAL, SSO_SITE_NAME, SSO_BASE_URL, SSO_ISSUER, SSO_CLIENT_ID,
-// SSO_CLIENT_SECRET, SSO_KEY (32 bytes, hex), SSO_PORT, SSO_DATA (session file).
+// SSO_CLIENT_SECRET, SSO_KEY (32 bytes, hex), SSO_PORT, SSO_DATA (session file); for downloads the DL_* settings
+// and SERVICE_KEY_DOWNLOADS (downloads.mjs).
 import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { seal, unseal, idpClient, checkIdToken, portalRole, b64urlSha, sec, LOGOUT_EVENT } from './oidc.mjs';
+import { downloadsConfig, createDownloads, ruleLabel } from './downloads.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -43,6 +46,7 @@ function personOf(c, portal) {
     name: str(c.name, 200),
     company: str(c.ooa_partner_org?.name, 200) || str(c.ooa_company, 200),
     role: role === 'admin' ? 'Admin' : role ? 'Member' : '',
+    staff: c.ooa_staff === true,
   };
 }
 const CHECK_MS = 14 * 60000;
@@ -68,6 +72,7 @@ export function configFromEnv(env = process.env) {
     host: env.SSO_HOST || '127.0.0.1',
     dataFile: env.SSO_DATA || '',
     key: null,
+    downloads: downloadsConfig(env), // null: no licence-checked downloads (docs, or downloads before it is set up)
   };
   const raw = String(env.SSO_KEY ?? '').trim();
   const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
@@ -139,6 +144,7 @@ export function createService(cfg, opt = {}) {
   const busy = new Map(); // session key -> running check
   const log = opt.log ?? console;
   const frame = opt.frame === undefined ? FRAME : opt.frame;
+  const dl = cfg.downloads ? createDownloads(cfg.downloads, { log, fetchImpl: opt.fetchLicenses }) : null;
 
   const cookies = (req) => Object.fromEntries(String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('='))
     .filter((p) => p.length === 2).map(([k, v]) => { try { return [k, decodeURIComponent(v)]; } catch { return [k, '']; } }));
@@ -422,6 +428,34 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation
       store.save();
       log.info?.(`sso backchannel logout ended=${n} reason=${typeof q.ooa_reason === 'string' ? q.ooa_reason.slice(0, 30) : ''}`);
       return json(res, 200, { ok: true, ended: n });
+    }
+    if (dl && p === '/_sso/entitlements' && method === 'GET') {
+      const s = await sessionOf(req);
+      if (!s) return json(res, 401, { error: 'signed_out' });
+      return json(res, 200, await dl.summary(s));
+    }
+    if (dl && p.startsWith('/get/') && (method === 'GET' || method === 'HEAD')) {
+      const s = await sessionOf(req);
+      if (!s) return redirect(res, signInLink(p));
+      const parts = p.slice('/get/'.length).split('/');
+      let release = ''; let file = '';
+      try { [release, file] = parts.length === 2 ? parts.map(decodeURIComponent) : ['', '']; } catch { /* bad escapes: not found */ }
+      const d = await dl.decide(s, release, file);
+      const back = '<p><a class="btn line" href="/">Back to downloads</a></p>';
+      if (d.status === 'not-found') return page(res, 404, 'Not found', `<p>This release file does not exist.</p>${back}`);
+      if (d.status === 'missing') return page(res, 404, 'Not on this server yet', `<p>${esc(file)} is not ready to download here yet. Try again in a few minutes.</p>${back}`);
+      if (d.status === 'retry') return page(res, 503, 'Your licences could not be checked', `<p>The licence service did not answer in full just now, so ${esc(file)} could not be checked. Try again in a minute.</p><p><a class="btn" href="${esc(p)}">Try again</a></p>`, { 'retry-after': '60' });
+      if (d.status === 'denied') {
+        return page(res, 403, 'Not in your licence', `<p><strong>${esc(file)}</strong> needs: ${esc(ruleLabel(d.rule))}. None of the licences linked to your account (${esc(s.email)}) gives it.</p>
+<p>Ask the licence team: they check the request and tell you by e-mail.</p>
+<p><a class="btn" href="${esc(cfg.downloads.requestUrl)}">Request access</a> <a class="btn line" href="/">Back to downloads</a></p>`);
+      }
+      dl.record(s, release, file, d, req);
+      res.writeHead(200, {
+        'x-accel-redirect': dl.internal(release, file), 'content-type': 'application/octet-stream',
+        'content-disposition': `attachment; filename="${file}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+      });
+      return res.end();
     }
     if (p === '/_sso/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
     return page(res, 404, 'Not found', '<p>This address does not exist.</p>');

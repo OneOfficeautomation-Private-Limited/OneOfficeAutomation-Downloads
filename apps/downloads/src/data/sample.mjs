@@ -29,8 +29,8 @@ export function sampleGitHub() {
     const v = tag.replace(/^v/, '').replace(/-preview$/, '');
     const files = [
       { name: `ooa-setup-${v}.zip`, size: 312_000_000 },
-      { name: `ooa-customer-${v}.zip`, size: 148_000_000 },
-      { name: `ooa-${v}-sbom.cdx.json`, size: 420_000 },
+      { name: `ooa-customer-${v}.zip`, size: 148_000_000, requires: 'edition:Enterprise' },
+      { name: `ooa-${v}-sbom.cdx.json`, size: 420_000, requires: 'public' },
     ].map((f) => ({ ...f, sha256: sha(f.name) }));
     const list = files.map((f, i) => ({ id: id++, name: f.name, size: f.size, download_count: 40 - i * 15, browser_download_url: `https://github.com/example/releases/download/${tag}/${f.name}` }));
     const mid = id++;

@@ -126,3 +126,31 @@ test('until 1.0 (the default): the latest general release only, no preview, no l
     }
   } finally { await rm(out, { recursive: true, force: true }); }
 });
+
+test('download rules: from the signed manifest, any licence without one, labelled on the page and in releases.json', async () => {
+  const { ruleOf, ruleLabel, fileRule } = await import('../src/data/rules.mjs');
+  assert.equal(ruleOf(undefined), 'any-licence');
+  assert.equal(ruleOf('edition:Enterprise'), 'edition:Enterprise');
+  assert.equal(ruleOf('feature:workflows'), 'feature:workflows');
+  assert.equal(ruleOf('staff-only'), 'any-licence', 'an unknown word: the default');
+  assert.equal(ruleOf('edition:<b>'), 'any-licence');
+  assert.equal(ruleLabel('public'), 'Everyone signed in');
+  assert.equal(ruleLabel('any-licence'), 'Any licence');
+  assert.equal(ruleLabel('edition:Enterprise'), 'Enterprise licence');
+  assert.equal(ruleLabel('feature:ai_agents'), 'Licence with AI agents');
+  assert.equal(fileRule('ooa-0.2.0.manifest.json', null), 'public');
+
+  const gh = sampleGitHub();
+  const rs = await fetchReleases({ repo: 'x/y', key: gh.key, fetchImpl: gh.fetchImpl });
+  const r = rs.find((x) => x.tag === 'v0.2.0');
+  const rule = (n) => r.files.find((f) => f.name === n).requires;
+  assert.equal(rule('ooa-setup-0.2.0.zip'), 'any-licence', 'no rule in the manifest');
+  assert.equal(rule('ooa-customer-0.2.0.zip'), 'edition:Enterprise');
+  assert.equal(rule('ooa-0.2.0-sbom.cdx.json'), 'public');
+  assert.equal(rule('notes-extra.txt'), 'any-licence', 'not in the manifest');
+  assert.ok(rs.find((x) => x.tag === 'v0.1.1').files.filter((f) => !f.name.endsWith('.manifest.json')).every((f) => f.requires === 'any-licence'), 'no valid manifest');
+  assert.equal(JSON.parse(releasesJson(rs)).find((x) => x.tag === 'v0.2.0').files.find((f) => f.name === 'ooa-customer-0.2.0.zip').requires, 'edition:Enterprise');
+  const html = indexPage([r], {});
+  assert.match(html, /ooa-setup-0\.2\.0\.zip[^]*?<span class="rt-rule"[^>]*>Any licence</);
+  assert.match(html, /<span class="rt-rule"[^>]*>Enterprise licence</);
+});

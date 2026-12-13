@@ -14,11 +14,11 @@
 .rt-hero .lead strong { color: var(--white); }
 
 /* The releases table: version, date, installation file, four documents */
-.rt-box { border: 1px solid var(--line); border-radius: var(--r-md); overflow-x: auto; background: var(--white); }
+.rt-box { border: 1px solid var(--table-edge); border-radius: var(--r-md); overflow-x: auto; background: var(--white); }
 .rt { width: 100%; border-collapse: separate; border-spacing: 0; }
-.rt th, .rt td { padding: 10px 14px; vertical-align: middle; border-bottom: 1px solid var(--line); }
-.rt th + th, .rt td, .rt th + td { border-left: 1px solid var(--line); }
-.rt thead th { background: var(--soft); }
+.rt th, .rt td { padding: 10px 14px; vertical-align: middle; border-bottom: 1px solid var(--table-line); }
+.rt th + th, .rt td, .rt th + td { border-left: 1px solid var(--table-line); }
+.rt thead th { background: var(--table-head); border-bottom-color: var(--table-edge); }
 .rt tbody tr:last-child > * { border-bottom: 0; }
 .rt tbody tr:hover > * { background: inherit; }
 .rt tr.rt-latest > * { background: #f7f9ff; }
@@ -80,9 +80,9 @@ button.copy:hover { background: var(--tint); }
   .rt-box { overflow: visible; border: 0; background: none; }
   .rt thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .rt, .rt tbody, .rt tr, .rt th, .rt td { display: block; width: auto; }
-  .rt tr { border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 14px; overflow: hidden; background: var(--white); }
+  .rt tr { border: 1px solid var(--table-edge); border-radius: var(--r-md); margin-bottom: 14px; overflow: hidden; background: var(--white); }
   .rt th, .rt td, .rt th + td { border-left: 0; }
-  .rt tbody tr:last-child > * { border-bottom: 1px solid var(--line); }
+  .rt tbody tr:last-child > * { border-bottom: 1px solid var(--table-line); }
   .rt tbody tr > :last-child { border-bottom: 0 !important; }
   .rt tbody th.rt-ver, .rt td.rt-date { display: inline-block; border-bottom: 0; padding-bottom: 4px; vertical-align: top; }
   .rt tbody th.rt-ver::before, .rt td.rt-date::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }

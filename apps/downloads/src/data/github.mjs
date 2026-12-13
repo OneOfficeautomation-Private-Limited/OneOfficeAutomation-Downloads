@@ -2,6 +2,9 @@
 // the same rules as the product's `ooa release page` (platform/cli ReleasePage.java):
 // drafts are left out; a file gets a checksum only when the signed manifest lists it with the size GitHub holds.
 // Each file also gets the manifest's download rule (`requires`, data/rules.mjs); without one, any licence.
+// A file the signed manifest lists but GitHub does not hold (installers since L8: the release script puts them on the
+// downloads server only) is listed too, with the manifest's size and SHA-256 and no GitHub address (`url: null`):
+// it can only be had through the site's licence-checked /get/.
 import { readManifest } from './manifest.mjs';
 import { fileRule } from './rules.mjs';
 
@@ -38,6 +41,12 @@ export async function fetchReleases({ api = 'https://api.github.com', repo = DEF
       const sha256 = m && Number(m.size) === size && /^[0-9a-f]{64}$/i.test(String(m.sha256)) ? String(m.sha256).toLowerCase() : null;
       return { name: String(a.name), size, url: String(a.browser_download_url), sha256, requires: fileRule(String(a.name), m), downloads: Number(a.download_count ?? 0) };
     });
+    const onGitHub = new Set(files.map((f) => f.name));
+    for (const [name, m] of listed ?? []) {
+      if (onGitHub.has(name) || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$/.test(name) || !(Number(m.size) >= 0)) continue;
+      const sha256 = /^[0-9a-f]{64}$/i.test(String(m.sha256)) ? String(m.sha256).toLowerCase() : null;
+      files.push({ name, size: Number(m.size), url: null, sha256, requires: fileRule(name, m), downloads: 0, serverOnly: true });
+    }
     out.push({
       tag: String(r.tag_name),
       name: String(r.name || r.tag_name),

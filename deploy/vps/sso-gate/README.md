@@ -82,8 +82,19 @@ DL_LOG=/srv/portals/downloads/shared/downloads.log
   `DL_FILES` through the internal `/_files/` location (`X-Accel-Redirect`; no browser can ask for `/_files/`).
 - Not allowed: "Not in your licence" with **Request access**. Licenses cannot be reached, or answered without the
   partner side (`complete: false`) and the rule is not met: "try again" (503), never a wrong no.
+- Each download is also sent to the Licenses portal (`POST /api/service/downloads`), which shows it on the
+  customer's page and under Licences > Product downloads. When Licenses cannot be reached the line waits in
+  `<DL_LOG>.unsent` and is sent again every 5 minutes.
+- `/_sso/download-counts` (staff and this portal's admins): downloads per release and file from `DL_LOG`; the
+  page shows them to admins instead of GitHub's counts.
 - `/_sso/entitlements` tells the page's script what the person may download, so the buttons say Download or
   Request access. It is only a help: `/get/` checks every time.
+- Download keys (for a customer's scripts; made and revoked on the customer's page in Licenses):
+  `curl -fLO -H "Authorization: Bearer ooa_dl_…" https://downloads.oneofficeautomation.com/get/<release>/<file>`.
+  No sign-in; the key is checked with Licenses (`POST /api/service/download-keys/check`, kept 10 minutes, an
+  unknown key 1 minute), and the customer's licences decide. Answers are plain text. nginx's sign-in check lets a
+  key through only for a plain `/get/<release>/<file>` address (no query, no `..`, no escaped `/` or `.`), so a key
+  opens no page of the site. A revoked key stops within 10 minutes.
 - After adding the lines: `sudo bash sso-gate.sh on downloads`. It writes the nginx rules for `/get/` and `/_files/`
   and reloads the service with the new settings.
 

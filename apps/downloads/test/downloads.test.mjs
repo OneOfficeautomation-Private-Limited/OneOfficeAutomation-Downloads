@@ -182,3 +182,36 @@ test('licence-checked build: Download links go to /get/, rules.json and the file
     assert.ok(JSON.parse(await readFile(join(out, 'plain', 'rules.json'), 'utf8'))['v0.2.0']);
   } finally { await rm(out, { recursive: true, force: true }); }
 });
+
+test('L8: installers only in the signed manifest (not on GitHub) are listed and reached through /get/ only', async () => {
+  const { publicKey: pub, privateKey } = generateKeyPairSync('ed25519');
+  const files = [
+    { name: 'ooa-setup-0.5.0.zip', size: 300, sha256: 'a'.repeat(64) },
+    { name: 'ooa-customer-0.5.0.zip', size: 200, sha256: 'b'.repeat(64), requires: 'any-licence' },
+    { name: 'ooa-0.5.0-sbom.cdx.json', size: 10, sha256: 'c'.repeat(64), requires: 'public' },
+    { name: '../evil.zip', size: 1, sha256: 'd'.repeat(64) },
+  ];
+  const manifest = signManifest('0.5.0', files, privateKey);
+  const rel = { tag_name: 'v0.5.0', name: 'ONEOFFICEAUTOMATION 0.5.0', draft: false, prerelease: false, published_at: '2026-12-20T09:00:00Z', body: 'x', html_url: 'https://github.com/x/y/releases/tag/v0.5.0',
+    assets: [{ id: 7, name: 'ooa-0.5.0.manifest.json', size: 900, browser_download_url: 'https://github.com/x/y/releases/download/v0.5.0/ooa-0.5.0.manifest.json' },
+      { id: 8, name: 'ooa-0.5.0-sbom.cdx.json', size: 10, browser_download_url: 'https://github.com/x/y/releases/download/v0.5.0/ooa-0.5.0-sbom.cdx.json' }] };
+  const fetchImpl = async (url) => ({ ok: true, status: 200, text: async () => (/\/assets\/7$/.test(url) ? manifest : JSON.stringify([rel])) });
+  const rs = await fetchReleases({ repo: 'x/y', key: pub, fetchImpl });
+  const by = Object.fromEntries(rs[0].files.map((f) => [f.name, f]));
+  assert.deepEqual(Object.keys(by).sort(), ['ooa-0.5.0-sbom.cdx.json', 'ooa-0.5.0.manifest.json', 'ooa-customer-0.5.0.zip', 'ooa-setup-0.5.0.zip'], 'an unsafe name is left out');
+  assert.equal(by['ooa-setup-0.5.0.zip'].url, null);
+  assert.equal(by['ooa-setup-0.5.0.zip'].size, 300);
+  assert.equal(by['ooa-setup-0.5.0.zip'].sha256, 'a'.repeat(64));
+  assert.equal(by['ooa-setup-0.5.0.zip'].serverOnly, true);
+  assert.equal(by['ooa-0.5.0-sbom.cdx.json'].url.startsWith('https://'), true);
+
+  const { getPath, filesList } = await import('../src/build.mjs');
+  // the build gives a server-only file its /get/ address even when licence-checked links are off
+  const r = rs[0];
+  for (const f of r.files) { if (f.url) continue; f.get = getPath(r, f); }
+  const html = indexPage([r], {});
+  assert.match(html, /id="main-download" href="\/get\/v0\.5\.0\/ooa-setup-0\.5\.0\.zip"/);
+  assert.doesNotMatch(html, /href="#"/, 'no dead Download button');
+  const list = JSON.parse(filesList([r]));
+  assert.equal(list.find((f) => f.name === 'ooa-setup-0.5.0.zip').url, null, 'the deploy only checks it is on the server');
+});

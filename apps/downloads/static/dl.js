@@ -5,7 +5,8 @@
 //   - the browser check on the Verify page: the chosen file's SHA-256 is worked out here (crypto.subtle) and
 //     compared with the signed manifest's values (data-known); the file is not uploaded;
 //   - for admins of this portal only (the sign-in service's /_sso/me says "Admin"): how often each file was
-//     downloaded, from stats.json;
+//     downloaded: from the sign-in service's download log (/_sso/download-counts) with licence-checked downloads,
+//     else GitHub's counts (stats.json);
 //   - with licence-checked downloads (links to /get/): what the person's licences allow (/_sso/entitlements); a
 //     button whose file the licences do not cover says Request access instead. Only a help: /get/ checks again.
 (function () {
@@ -98,7 +99,8 @@
     fetch('/_sso/me', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
       var parts = String((me && me.detail) || '').split(' · ');
       if (parts[parts.length - 1] !== 'Admin') return null;
-      return fetch('/stats.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; });
+      var stats = function () { return fetch('/stats.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }); };
+      return fetch('/_sso/download-counts', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : stats(); }, stats);
     }).then(function (stats) {
       if (!stats) return;
       var byName = {};

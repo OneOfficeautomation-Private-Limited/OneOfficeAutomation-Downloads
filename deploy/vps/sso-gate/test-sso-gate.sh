@@ -151,11 +151,20 @@ SSO_DATA=$SESS
 ENVF
 LIC_PID=""
 if [ "$APP" = downloads ]; then
-  # licence-checked downloads (downloads.mjs): a stand-in Licenses portal (a fixed answer), the private folder, the rules
+  # licence-checked downloads (downloads.mjs): a stand-in Licenses portal (fixed answers: the person's licences, one
+  # download key, the download log), the private folder, the rules
   LPORT=3199
-  mkdir -p "$W/lic/api/service" "$W/srv/$APP/files/v0.2.0"
-  echo '{"email":"a@b.c","staff":false,"complete":true,"customers":[],"editions":["Standard"],"features":["sso"],"any_licence":true}' > "$W/lic/api/service/entitlements"
-  python3 -m http.server "$LPORT" --bind 127.0.0.1 --directory "$W/lic" >/dev/null 2>&1 &
+  DLKEY="ooa_dl_$(printf 'K%.0s' $(seq 1 43))"
+  mkdir -p "$W/srv/$APP/files/v0.2.0"
+  DLKEY="$DLKEY" node -e '
+    const http = require("http");
+    http.createServer((q, s) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => {
+      const j = (st, o) => { s.writeHead(st, { "content-type": "application/json" }); s.end(JSON.stringify(o)); };
+      if (q.url.startsWith("/api/service/entitlements")) return j(200, { email: "a@b.c", staff: false, complete: true, customers: [], editions: ["Standard"], features: ["sso"], any_licence: true });
+      if (q.url === "/api/service/download-keys/check") return JSON.parse(b).key === process.env.DLKEY ? j(200, { customer: { id: 1, name: "Alpha" }, key: { prefix: process.env.DLKEY.slice(0, 14), name: "ci" }, complete: true, editions: ["Standard"], features: [], any_licence: true }) : j(404, { error: "unknown_key" });
+      if (q.url === "/api/service/downloads") return j(201, { id: 1 });
+      j(404, {});
+    }); }).listen('"$LPORT"', "127.0.0.1");' >/dev/null 2>&1 &
   LIC_PID=$!
   printf 'REAL FILE 0123456789' > "$W/srv/$APP/files/v0.2.0/ooa-setup-0.2.0.zip"
   printf 'REAL FILE' > "$W/srv/$APP/files/v0.2.0/ooa-customer-0.2.0.zip"
@@ -178,9 +187,10 @@ COOKIE="ooa_sso_$APP=$TOKEN"
 
 FAILS=0
 H="$W/headers"; B="$W/body"
-get() { # <path> [cookie] [extra curl options]: status code; headers in $H, body in $B
+get() { # <path> [cookie] [extra curl options]; AUTH=<download key> sends it: status code; headers in $H, body in $B
   local c=()
   if [ -n "${2:-}" ]; then c=(-H "Cookie: $2"); fi
+  if [ -n "${AUTH:-}" ]; then c+=(-H "Authorization: Bearer $AUTH"); fi # a download key (AUTH=<key> get ...)
   # shellcheck disable=SC2086
   curl -sk -D "$H" -o "$B" -w '%{http_code}' --max-time 10 "${c[@]}" ${3:-} --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS$1" || true
 }
@@ -248,6 +258,13 @@ if [ "$APP" = downloads ]; then
   refuse "nor through /get/ with an escaped climb" "$(get "/get/v0.2.0/..%2F..%2Ffiles%2Fv0.2.0%2Fooa-customer-0.2.0.zip" "$COOKIE" --path-as-is)"
   check "what the page script reads" "$(get /_sso/entitlements "$COOKIE")" 200 '"any_licence":true'
   check "each download is logged once" "$(grep -c '"file":"ooa-setup-0.2.0.zip"' "$W/srv/$APP/shared/downloads.log")" 1
+  echo "==> Download keys (scripts, no sign-in)"
+  check "a key gets an allowed file" "$(AUTH=$DLKEY get "$F")" 200 "REAL FILE"
+  check "a key: a file outside the licence is refused in plain text" "$(AUTH=$DLKEY get /get/v0.2.0/ooa-customer-0.2.0.zip)" 403 "Not in the licence of Alpha"
+  refuse "a key opens no page" "$(AUTH=$DLKEY get /index.html)"
+  refuse "a key: no climbing out of /get/" "$(AUTH=$DLKEY get "/get/v0.2.0/../../index.html" '' --path-as-is)"
+  refuse "a key: not the private folder" "$(AUTH=$DLKEY get /_files/v0.2.0/ooa-customer-0.2.0.zip)"
+  refuse "an unknown key gets nothing" "$(AUTH="ooa_dl_$(printf 'Z%.0s' $(seq 1 43))" get "$F")"
 fi
 
 echo "==> On again changes nothing"

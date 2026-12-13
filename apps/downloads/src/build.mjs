@@ -70,11 +70,13 @@ export const rulesJson = (releases) => `${JSON.stringify(Object.fromEntries(rele
 
 /** The files the deploy copies to the private folder: release folder, name, size, SHA-256 (when signed), GitHub address. */
 export const filesList = (releases) => `${JSON.stringify(releases.flatMap((r) => r.files.filter((f) => getPath(r, f)).map((f) => ({ release: releaseSlug(r.tag), name: f.name, size: f.size, sha256: f.sha256, url: f.url }))), null, 2)}\n`;
+// (a file with url null is on the server already, put there by the release script: the deploy only checks it is there)
 
 export async function build({ out, repo = DEFAULT_REPO, sample = false, token, now = new Date(), brandDir = BRAND, history = false, licensed = false, filesListFile = null }) {
   const src = sample ? sampleGitHub() : { fetchImpl: fetch, key: publicKey(VENDOR_PUBLIC_KEY) };
   const releases = shownReleases(await fetchReleases({ repo, token, key: src.key, fetchImpl: src.fetchImpl }), history);
-  if (licensed) for (const r of releases) for (const f of r.files) { const g = getPath(r, f); if (g) f.get = g; }
+  // licence-checked: every file through /get/. A file only on the server (no GitHub address) always is: it has no other way.
+  for (const r of releases) for (const f of r.files) { if (!licensed && f.url) continue; const g = getPath(r, f); if (g) f.get = g; }
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'releases'), { recursive: true });
   // brand.css and its brand/ folder (logo, icons, fonts, product pictures) side by side, as brand.css expects.

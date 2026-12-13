@@ -6,9 +6,9 @@
 //   product:  the product the file belongs to (the releases list groups by it); the main product when not given
 const RULES = [
   { re: /(release[-_ ]?notes|install(ation)?[-_ ]?guide|whats?[-_ ]?new|upgrade[-_ ]?notes).*\.(pdf|docx|pptx)$/i, group: 'docs', platform: 'reldocs', order: 1, label: 'Release document' },
-  { re: /^ooa-setup-.+\.zip$/i, group: 'install', platform: 'windows', order: 1, main: true, label: 'Setup package for Windows, Java 21 included' },
-  { re: /^ooa-.+\.msi$/i, group: 'install', platform: 'windows', order: 2, label: 'Windows installer (MSI)' },
-  { re: /^ooa-customer-.+\.zip$/i, group: 'install', platform: 'anyos', order: 1, label: 'Product without Java, for Linux or any OS (needs Java 21 installed)' },
+  { re: /^ooa-setup-.+\.zip$/i, group: 'install', platform: 'windows', order: 1, main: true, label: 'Setup package for Windows, Java 21 included', short: 'Setup package', for: 'Windows, Java 21 included' },
+  { re: /^ooa-.+\.msi$/i, group: 'install', platform: 'windows', order: 2, label: 'Windows installer (MSI)', short: 'Windows installer (MSI)', for: 'Windows; not in the signed manifest' },
+  { re: /^ooa-customer-.+\.zip$/i, group: 'install', platform: 'anyos', order: 1, label: 'Product without Java, for Linux or any OS (needs Java 21 installed)', short: 'Product without Java', for: 'Linux or any OS (Java 21 needed)' },
   { re: /studio/i, group: 'install', platform: 'addons', order: 1, label: 'Studio (desktop designer)', product: 'Studio' },
   { re: /(extension|\.crx$|\.xpi$)/i, group: 'install', platform: 'addons', order: 2, label: 'Browser extension', product: 'Browser extension' },
   { re: /docflow/i, group: 'install', platform: 'addons', order: 3, label: 'DocFlow document service', product: 'DocFlow' },
@@ -44,8 +44,8 @@ export const PLATFORMS = [
 const INSTALLABLE = new Set(['windows', 'anyos', 'containers', 'addons']);
 
 export function kindOf(name) {
-  for (const r of RULES) if (r.re.test(name)) return { group: r.group, platform: r.platform, order: r.order, main: Boolean(r.main), label: r.label, product: r.product || PRODUCT };
-  return { group: 'other', platform: 'other', order: 99, main: false, label: '', product: PRODUCT };
+  for (const r of RULES) if (r.re.test(name)) return { group: r.group, platform: r.platform, order: r.order, main: Boolean(r.main), label: r.label, short: r.short || r.label, for: r.for || PLATFORMS.find((p) => p.id === r.platform).title, product: r.product || PRODUCT };
+  return { group: 'other', platform: 'other', order: 99, main: false, label: '', short: '', for: 'Other files', product: PRODUCT };
 }
 
 /** The release's files on their cards, [{platform, files}], in PLATFORMS order. Empty cards are left out; no file is ever added. */

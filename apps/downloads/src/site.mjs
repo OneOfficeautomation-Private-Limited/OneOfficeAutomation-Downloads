@@ -1,7 +1,7 @@
 // Everything a page needs, in one place for build.mjs and the tests. The code lives in:
 //   data/        where the facts come from (GitHub releases, the signed manifest, what each file is, a release's version)
 //   lib/         small helpers (HTML escaping, sizes, dates, icons; release-notes Markdown)
-//   components/  the parts of a page (the frame around it, file cards and tables)
+//   components/  the parts of a page (the frame around it; one release on screen: hero, documents, downloads, notes)
 //   pages/       one file per page; a page only places components
 //   feeds/       the machine-readable files (releases.json, latest.json, releases.xml, stats.json)
 export { esc, href, longDay, size, svg } from './lib/html.mjs';

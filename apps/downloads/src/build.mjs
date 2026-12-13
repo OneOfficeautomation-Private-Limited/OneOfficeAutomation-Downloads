@@ -63,6 +63,8 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
   await copyFile(join(brandDir, 'brand.css'), join(out, 'brand.css'));
   await copyDir(join(brandDir, 'brand'), join(out, 'brand'));
   await copyFile(resolve(here, '../static/downloads.css'), join(out, 'downloads.css'));
+  // the pages' own script: Copy buttons, the download for the visitor's system, the browser check, counts for admins
+  await copyFile(resolve(here, '../static/dl.js'), join(out, 'dl.js'));
   // the list's own script: filters and pages the releases list in the browser (served from 'self')
   if (history) await copyFile(resolve(here, '../static/releases.js'), join(out, 'releases.js'));
   // the shared frame's stylesheet and script, and the page kit's stylesheet (packages/portal-frame)
@@ -79,7 +81,7 @@ export async function build({ out, repo = DEFAULT_REPO, sample = false, token, n
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'index.html'), releasePage(r, { newer: releases[i - 1] ?? null, older: releases[i + 1] ?? null, sample, history }));
   }
-  await writeFile(join(out, 'verify.html'), verifyPage({ history }));
+  await writeFile(join(out, 'verify.html'), verifyPage({ history, releases }));
   await writeFile(join(out, '404.html'), notFoundPage({ history }));
   await writeFile(join(out, 'releases.json'), releasesJson(releases));
   await writeFile(join(out, 'latest.json'), latestJson(releases, now.toISOString()));

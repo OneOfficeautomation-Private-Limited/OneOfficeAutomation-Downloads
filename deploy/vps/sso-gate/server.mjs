@@ -429,6 +429,12 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation
       log.info?.(`sso backchannel logout ended=${n} reason=${typeof q.ooa_reason === 'string' ? q.ooa_reason.slice(0, 30) : ''}`);
       return json(res, 200, { ok: true, ended: n });
     }
+    if (dl && p === '/_sso/download-counts' && method === 'GET') {
+      const s = await sessionOf(req);
+      if (!s) return json(res, 401, { error: 'signed_out' });
+      if (!(s.staff === true || s.role === 'Admin')) return json(res, 403, { error: 'admins_only' });
+      return json(res, 200, dl.counts());
+    }
     if (dl && p === '/_sso/entitlements' && method === 'GET') {
       const s = await sessionOf(req);
       if (!s) return json(res, 401, { error: 'signed_out' });
@@ -471,8 +477,8 @@ ${note ? `<p class="note">${esc(note)}</p>` : ''}<p>Use your oneofficeautomation
   });
   const pruneTimer = setInterval(() => store.prune(), 3600000);
   pruneTimer.unref?.();
-  server.on('close', () => { clearInterval(pruneTimer); store.flush(); });
-  return { server, store, cfg };
+  server.on('close', () => { clearInterval(pruneTimer); dl?.stop(); store.flush(); });
+  return { server, store, cfg, dl };
 }
 
 // started directly (PM2): node --env-file=<settings file> server.mjs

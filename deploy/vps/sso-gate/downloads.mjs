@@ -10,16 +10,21 @@
 //                           side (complete: false): "try again", never a wrong no.
 //   /_sso/entitlements      what the signed-in person may download, for the page's script (static/dl.js): the
 //                           buttons say Download or Request access. Only a help: /get/ checks again.
+//   /_sso/download-counts   for staff and the portal's admins: downloads per release and file, from the log.
+//
+// Each download is also sent to the Licenses portal (POST /api/service/downloads), which shows it on the customer's
+// page. When Licenses cannot be reached the line waits in <DL_LOG>.unsent and is sent again every 5 minutes.
 //
 // Settings (the settings file): DL_LICENSES_URL, SERVICE_KEY_DOWNLOADS, DL_FILES (the private folder),
 // DL_RULES (rules.json of the live site), DL_LOG (the download log, JSON lines), DL_REQUEST_URL (Request access).
 // Only Node: it goes to the server next to server.mjs.
-import { appendFileSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 
 const CACHE_MS = 10 * 60000;
 const INCOMPLETE_MS = 60000; // a partial answer (partner side missing) is asked again soon
 const TIMEOUT_MS = 5000;
+const RESEND_MS = 5 * 60000;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$/;
 const RULE_RE = /^(public|any-licence|edition:[A-Za-z][A-Za-z0-9_-]{0,39}|feature:[a-z][a-z0-9_.-]{0,39})$/;
 
@@ -132,14 +137,61 @@ export function createDownloads(c, opt = {}) {
     return { status: 'ok', rule, why };
   };
 
-  /** One line per download (a resumed download, Range not from 0, is not counted again). */
-  const record = (session, release, file, d, req) => {
+  /** Sends one download to Licenses; false when it did not take it. */
+  const report = async (line) => {
+    const body = { release: line.release, file: line.file, rule: line.rule, why: line.why, at: line.at, ...(line.key_prefix ? { key_prefix: line.key_prefix } : { email: line.email }) };
+    try {
+      const r = await fetchImpl(`${c.licenses}/api/service/downloads`, {
+        method: 'POST', headers: { authorization: `Bearer ${c.key}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      // 400: Licenses will never take this line (e.g. a key since deleted): do not keep it
+      if (r.status === 400) { log.warn?.(`downloads: Licenses refused a download line: ${release(line)}`); return true; }
+      return r.ok;
+    } catch { return false; }
+  };
+  const release = (l) => `${l.release}/${l.file}`;
+  const unsent = c.log ? `${c.log}.unsent` : '';
+  const keep = (line) => { if (unsent) try { appendFileSync(unsent, `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch (e) { log.warn?.(`downloads: unsent line lost: ${e.message}`); } };
+  /** Sends the lines that waited (the file is taken first, so lines added meanwhile wait for the next round). */
+  const resend = async () => {
+    if (!unsent || !existsSync(unsent)) return 0;
+    const work = `${unsent}.sending`;
+    try { renameSync(unsent, work); } catch { return 0; }
+    const lines = readFileSync(work, 'utf8').split('\n').filter(Boolean);
+    let sent = 0;
+    for (const [i, l] of lines.entries()) {
+      let line; try { line = JSON.parse(l); } catch { continue; }
+      if (await report(line)) { sent++; continue; }
+      for (const rest of lines.slice(i)) appendFileSync(unsent, `${rest}\n`, { mode: 0o600 });
+      break;
+    }
+    try { unlinkSync(work); } catch { /* ignore */ }
+    return sent;
+  };
+  const timer = opt.resendEvery === 0 ? null : setInterval(() => resend().catch(() => {}), opt.resendEvery ?? RESEND_MS);
+  timer?.unref?.();
+
+  /** One line per download (a resumed download, Range not from 0, is not counted again); sent on to Licenses. */
+  const record = (who, release, file, d, req) => {
     const range = String(req.headers.range ?? '');
-    if (range && !/^bytes=0-/.test(range)) return;
-    const line = { at: new Date(now()).toISOString(), email: session.email, sub: session.sub, release, file, rule: d.rule, why: d.why };
-    log.info?.(`download ${release}/${file} sub=${session.sub} why=${d.why}`);
-    if (!c.log) return;
-    try { appendFileSync(c.log, `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch (e) { log.warn?.(`downloads: log not written: ${e.message}`); }
+    if (range && !/^bytes=0-/.test(range)) return null;
+    const line = { at: new Date(now()).toISOString(), ...(who.keyPrefix ? { key_prefix: who.keyPrefix, customer_id: who.customerId } : { email: who.email, sub: who.sub }), release, file, rule: d.rule, why: d.why };
+    log.info?.(`download ${release}/${file} ${who.keyPrefix ? `key=${who.keyPrefix}` : `sub=${who.sub}`} why=${d.why}`);
+    if (c.log) try { appendFileSync(c.log, `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch (e) { log.warn?.(`downloads: log not written: ${e.message}`); }
+    return report(line).then((ok) => { if (!ok) keep(line); return ok; });
+  };
+
+  /** Downloads per release and file, from the log: { "<release>": { "<file>": n } }. */
+  const counts = () => {
+    const out = {};
+    if (!c.log || !existsSync(c.log)) return out;
+    for (const l of readFileSync(c.log, 'utf8').split('\n')) {
+      if (!l) continue;
+      let x; try { x = JSON.parse(l); } catch { continue; }
+      if (!x.release || !x.file) continue;
+      (out[x.release] ??= {})[x.file] = (out[x.release][x.file] ?? 0) + 1;
+    }
+    return out;
   };
 
   /** For the page's script: may the person download, by rule. */
@@ -160,5 +212,5 @@ export function createDownloads(c, opt = {}) {
   /** The internal address nginx sends the file from. */
   const internal = (release, file) => `/_files/${encodeURIComponent(release)}/${encodeURIComponent(file)}`;
 
-  return { decide, record, summary, internal, entitlements, cfg: c };
+  return { decide, record, summary, internal, entitlements, counts, resend, stop: () => timer && clearInterval(timer), cfg: c };
 }

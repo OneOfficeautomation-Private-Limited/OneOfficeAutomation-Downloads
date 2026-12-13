@@ -90,13 +90,22 @@ const env = () => ({
 });
 // ---------- the fake Licenses portal (GET /api/service/entitlements) ----------
 const LIC_KEY = 'downloads-service-key-for-tests';
-const lic = { calls: 0, down: false, by: new Map() };
+const lic = { calls: 0, down: false, by: new Map(), reports: [], keys: new Map(), keyCalls: 0 };
 const fetchLicenses = async (url, init) => {
-  lic.calls++;
   if (lic.down) throw new Error('connect ECONNREFUSED');
   const u = new URL(url);
-  if (u.origin !== 'https://licenses.test' || u.pathname !== '/api/service/entitlements') return new Response('{}', { status: 404 });
   if (init.headers.authorization !== `Bearer ${LIC_KEY}`) return new Response('{"error":"unauthorised"}', { status: 401 });
+  if (u.origin === 'https://licenses.test' && u.pathname === '/api/service/downloads' && init.method === 'POST') {
+    lic.reports.push(JSON.parse(init.body));
+    return Response.json({ id: lic.reports.length, customer_id: null }, { status: 201 });
+  }
+  if (u.origin === 'https://licenses.test' && u.pathname === '/api/service/download-keys/check' && init.method === 'POST') {
+    lic.keyCalls++;
+    const k = lic.keys.get(JSON.parse(init.body).key);
+    return k ? Response.json({ staff: false, complete: true, editions: [], features: [], any_licence: false, ...k }) : Response.json({ error: 'unknown_key' }, { status: 404 });
+  }
+  if (u.origin !== 'https://licenses.test' || u.pathname !== '/api/service/entitlements') return new Response('{}', { status: 404 });
+  lic.calls++;
   const email = u.searchParams.get('email');
   const e = lic.by.get(email) ?? {};
   return Response.json({ email, staff: false, partner: null, complete: true, customers: [], editions: [], features: [], any_licence: false, ...e });
@@ -441,4 +450,40 @@ test('/_sso/entitlements: what the page script needs; 401 signed out', async () 
   const nobody = await signIn('sub-dl9', reader('nobody@t.test'));
   lic.down = true;
   try { assert.equal(JSON.parse((await nobody.b.go('/_sso/entitlements')).text).checked, false); } finally { lic.down = false; }
+});
+
+test('L7: each download goes to Licenses; when Licenses is down it waits in the unsent file and is sent later', async () => {
+  releaseFiles();
+  lic.by.set('rep@t.test', { any_licence: true });
+  const { b } = await signIn('sub-dl10', reader('rep@t.test'));
+  const n = lic.reports.length;
+  assert.equal((await b.go(`/get/${REL}/ooa-setup-0.2.0.zip`)).status, 200);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual({ ...lic.reports.at(-1), at: undefined }, { at: undefined, email: 'rep@t.test', release: REL, file: 'ooa-setup-0.2.0.zip', rule: 'any-licence', why: 'licence' });
+  assert.equal(lic.reports.length, n + 1);
+
+  // Licenses down: the download still goes through (the entitlement was cached), the line waits
+  lic.down = true;
+  try { assert.equal((await b.go(`/get/${REL}/ooa-0.2.0-sbom.cdx.json`)).status, 200); await new Promise((r) => setTimeout(r, 50)); } finally { lic.down = false; }
+  const unsent = path.join(dir, 'downloads.log.unsent');
+  assert.match(readFileSync(unsent, 'utf8'), /ooa-0\.2\.0-sbom\.cdx\.json/);
+  assert.equal(lic.reports.length, n + 1);
+  // the next round sends it and empties the file
+  const dl = svc.dl;
+  assert.equal(await dl.resend(), 1);
+  assert.equal(lic.reports.at(-1).file, 'ooa-0.2.0-sbom.cdx.json');
+  assert.equal(existsSync(unsent), false);
+});
+
+test('L7: download counts from the log, for staff and admins only', async () => {
+  assert.equal((await browser().go('/_sso/download-counts')).status, 401);
+  const member = await signIn('sub-dl11', reader('member@t.test'));
+  assert.equal((await member.b.go('/_sso/download-counts')).status, 403);
+  const admin = await signIn('sub-dl12', reader('adm2@t.test', { ooa_portals: [{ portal: 'docs', role: 'admin' }] }));
+  const r = await admin.b.go('/_sso/download-counts');
+  assert.equal(r.status, 200);
+  const c = JSON.parse(r.text);
+  const fromLog = logLines().filter((l) => l.release === REL && l.file === 'ooa-setup-0.2.0.zip').length;
+  assert.ok(fromLog > 0);
+  assert.equal(c[REL]['ooa-setup-0.2.0.zip'], fromLog);
 });

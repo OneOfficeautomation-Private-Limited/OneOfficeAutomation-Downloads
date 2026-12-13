@@ -10,7 +10,7 @@ import { LANG, shell, SITE, WORDS } from '../components/shell.mjs';
 import { LIST_BASE } from './releases.mjs';
 
 /** A release's own page: its fields, what changed, its files with their checksums, and the newer and older release. */
-export function releasePage(r, { newer = null, older = null, sample = false } = {}) {
+export function releasePage(r, { newer = null, older = null, sample = false, history = true } = {}) {
   const root = '../../';
   const t = makeT(LANG, WORDS);
   const n = splitNotes(r.notes);
@@ -34,7 +34,7 @@ export function releasePage(r, { newer = null, older = null, sample = false } = 
     sections: [{ title: 'What changed', html: `<div class="notes">${changes}</div>` }, { title: 'Files', html: files }],
     prev: newer ? { href: releaseHref(newer), label: newer.name } : null,
     next: older ? { href: releaseHref(older), label: older.name } : null,
-    actions: `${main ? `<a class="btn" href="${href(main.url)}">${svg('download')}Download<span class="sr-only"> ${esc(main.name)}</span></a>` : ''}<a class="btn secondary" href="${LIST_BASE}">All releases</a>`,
+    actions: `${main ? `<a class="btn" href="${href(main.url)}">${svg('download')}Download<span class="sr-only"> ${esc(main.name)}</span></a>` : ''}${history ? `<a class="btn secondary" href="${LIST_BASE}">All releases</a>` : ''}`,
   });
-  return shell({ title: `${r.name} · ${SITE.title}`, current: 'all', path: LIST_BASE, body: `${sample ? sampleNotice : ''}${detail}`, root });
+  return shell({ title: `${r.name} · ${SITE.title}`, current: history ? 'all' : 'home', path: history ? LIST_BASE : undefined, body: `${sample ? sampleNotice : ''}${detail}`, root, history });
 }

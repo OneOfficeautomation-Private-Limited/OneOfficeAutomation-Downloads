@@ -215,7 +215,7 @@ test('the build copies brand.css with its brand folder, and shows product pictur
   const brand = await mkdtemp(join(tmpdir(), 'ooa-brand-'));
   try {
     assert.equal((await findShots(join(brand, 'nothing-here'))).size, 0, 'a missing folder is fine');
-    await build({ out, sample: true });
+    await build({ out, sample: true, history: true });
     for (const p of ['brand.css', 'downloads.css', 'brand/logo.svg', 'brand/favicon.svg', 'brand/apple-touch-icon.png',
       'brand/fonts/inter-latin-wght-normal.woff2', 'brand/fonts/poppins-latin-700-normal.woff2'])
       assert.ok((await stat(join(out, p))).size > 0, p);

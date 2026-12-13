@@ -27,6 +27,8 @@ export const TREE = [
   { group: 'Releases', items: [{ href: '/releases/', label: 'All releases', icon: 'list' }] },
   { group: 'Check', items: [{ href: '/verify.html', label: 'Verify a download', icon: 'shield' }] },
 ];
+/** The tree without the releases list: until 1.0 the site shows the latest release only (build option `history`). */
+export const treeFor = (history) => (history ? TREE : TREE.filter((n) => n.group !== 'Releases'));
 export const PATHS = { home: '/', all: '/releases/', verify: '/verify.html' };
 
 /** The words on the pages: English only today (the language menu shows English); the frame's and kit's own words. */
@@ -35,7 +37,7 @@ export const WORDS = { 'kit.prev': 'Newer release', 'kit.next': 'Older release' 
 
 /** A page in the shared frame. The person at the top left comes from the sign-in service (/_sso/me, read by frame.js).
  *  The rail is drawn open; frame.js shows it folded or hidden when the ooa_rail cookie says so. */
-export function shell({ title, description, current, path, hero = '', body, root = '', scripts = [] }) {
+export function shell({ title, description, current, path, hero = '', body, root = '', scripts = [], history = true }) {
   const content = `${hero}
 <main id="main" class="wrap page of-content">
 ${body}
@@ -54,7 +56,7 @@ ${body}
 ${scripts.map((src) => `<script src="${root}${src}" defer></script>
 `).join('')}</head><body class="framed">
 ${renderFrame({
-    portal: 'Downloads', site: 'downloads', home: '/', path: path ?? PATHS[current] ?? '/404', title: title.split(' · ')[0], tree: TREE,
+    portal: 'Downloads', site: 'downloads', home: '/', path: path ?? PATHS[current] ?? '/404', title: title.split(' · ')[0], tree: treeFor(history),
     lang: LANG, t: makeT(LANG), rail: 'open',
     userFrom: '/_sso/me', accountHref: `${SITE.home}account`, signOut: { href: '/_sso/signout' },
     logoSrc: `${root}brand/logo.svg`, content,

@@ -94,15 +94,35 @@ test('releases.json keeps the product page format', () => {
   assert.equal(j[0].files[1].sha256, undefined);
 });
 
-test('a sample build writes every page', async () => {
+test('a sample build with history writes every page', async () => {
   const out = await mkdtemp(join(tmpdir(), 'ooa-dl-'));
   try {
-    await build({ out, sample: true, now: new Date('2026-12-02T00:00:00Z') });
+    await build({ out, sample: true, history: true, now: new Date('2026-12-02T00:00:00Z') });
     for (const f of ['index.html', 'releases/index.html', 'verify.html', '404.html', 'releases.json', 'latest.json', 'brand.css', 'robots.txt'])
       assert.ok((await readFile(join(out, f), 'utf8')).length > 0, f);
     const latest = JSON.parse(await readFile(join(out, 'latest.json'), 'utf8'));
     assert.equal(latest.latest.tag, 'v0.2.0');
     assert.equal(latest.preview.tag, 'v0.3.0-preview');
     assert.match(await readFile(join(out, 'index.html'), 'utf8'), /Sample data/);
+  } finally { await rm(out, { recursive: true, force: true }); }
+});
+
+test('until 1.0 (the default): the latest general release only, no preview, no list, no link to one', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'ooa-dl-'));
+  try {
+    await build({ out, sample: true, now: new Date('2026-12-02T00:00:00Z') });
+    const { readdir } = await import('node:fs/promises');
+    assert.deepEqual((await readdir(join(out, 'releases'))).sort(), ['v0.2.0'], 'only the latest general release gets a page');
+    await assert.rejects(readFile(join(out, 'releases', 'index.html')), 'no releases list');
+    await assert.rejects(readFile(join(out, 'releases.js')), 'no list script');
+    const j = JSON.parse(await readFile(join(out, 'releases.json'), 'utf8'));
+    assert.deepEqual(j.map((r) => r.tag), ['v0.2.0']);
+    const latest = JSON.parse(await readFile(join(out, 'latest.json'), 'utf8'));
+    assert.equal(latest.latest.tag, 'v0.2.0');
+    assert.equal(latest.preview, null);
+    for (const f of ['index.html', 'releases/v0.2.0/index.html', 'verify.html', '404.html']) {
+      const html = await readFile(join(out, f), 'utf8');
+      assert.ok(!/releases\/index\.html|href="\/releases\/"|All releases|Earlier versions|0\.3\.0|0\.1\.1/.test(html), f);
+    }
   } finally { await rm(out, { recursive: true, force: true }); }
 });

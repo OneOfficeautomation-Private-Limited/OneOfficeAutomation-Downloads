@@ -2,7 +2,7 @@
 import { icon } from '../lib/html.mjs';
 import { shell, SITE, slimHero } from '../components/shell.mjs';
 
-export function verifyPage() {
+export function verifyPage({ history = true } = {}) {
   const hero = slimHero({ crumbs: [['Verify a download']], title: 'Verify a download', root: '',
     lead: 'Every release comes with a manifest signed with the ONEOFFICEAUTOMATION vendor key. It lists each file\'s name, size and SHA-256.' });
   const body = `<div class="cols-2 verify">
@@ -28,5 +28,5 @@ export function verifyPage() {
 </div>
 <p class="notice"><span>The Windows MSI is built separately and is not in the signed manifest. Where a checked download matters, install from the setup package.</span></p>
 <p><a class="btn" href="index.html">Back to downloads</a></p>`;
-  return shell({ title: `Verify a download · ${SITE.title}`, current: 'verify', hero, body });
+  return shell({ title: `Verify a download · ${SITE.title}`, current: 'verify', hero, body, history });
 }

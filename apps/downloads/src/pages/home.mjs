@@ -26,7 +26,7 @@ ${main ? `<div><dt>Main file</dt><dd class="mono">${esc(main.name)}</dd></div>` 
 </dl></div>`;
 }
 
-function homeHero(r, shots) {
+function homeHero(r, shots, history) {
   if (!r) {
     return `<section class="hero"><div class="wrap"><div class="hero-text"><p class="eyebrow">Downloads</p><h1>Downloads</h1>
 <p class="lead">No releases are published yet. Come back soon.</p></div></div></section>`;
@@ -34,7 +34,7 @@ function homeHero(r, shots) {
   const main = mainFile(r.files);
   const v = versionOf(r);
   const actions = `<div class="hero-actions">${main ? `<a class="btn big" href="${href(main.url)}">${svg('download')}Download<span class="sr-only"> ${esc(main.name)}</span></a>` : '<a class="btn big" href="#files">See the files</a>'}
-<a class="btn big secondary" href="releases/index.html">All releases</a></div>
+${history ? '<a class="btn big secondary" href="releases/index.html">All releases</a>' : ''}</div>
 ${main ? `<p class="hero-file"><span class="mono">${esc(main.name)}</span> · ${size(main.size)}${main.kind.label ? ` · ${esc(main.kind.label)}` : ''}</p>` : ''}`;
   const points = [r.signedManifest ? 'Checksums from the signed manifest' : null, main?.kind.main ? 'Java 21 included' : null, '60-day evaluation without a licence'].filter(Boolean);
   return `<section class="hero dl-hero"><div class="wrap">
@@ -88,12 +88,12 @@ function needCard(r) {
 </section>`;
 }
 
-function helpCard(root = '') {
+function helpCard(root = '', history = true) {
   return `<section class="card soft" aria-labelledby="help">
 <h2 id="help">More on this site</h2>
 <ul class="link-list">
 <li><a href="${root}verify.html">Verify a download</a></li>
-<li><a href="${root}releases/index.html">All releases and earlier versions</a></li>
+${history ? `<li><a href="${root}releases/index.html">All releases and earlier versions</a></li>` : ''}
 </ul>
 <h3>For scripts</h3>
 <p class="small">Machine-readable lists: <a href="${root}releases.json">releases.json</a> and <a href="${root}latest.json">latest.json</a>.</p>
@@ -126,7 +126,7 @@ ${have.map(([id, t, d]) => `<div class="item-card"><div class="thumb"><img src="
 </div></section>\n`;
 }
 
-export function indexPage(releases, { sample = false, shots = new Set() } = {}) {
+export function indexPage(releases, { sample = false, shots = new Set(), history = true } = {}) {
   const general = releases.find((r) => !r.preview);
   const preview = releases.find((r) => r.preview && (!general || r.published > general.published));
   const lead = general || preview;
@@ -138,7 +138,7 @@ export function indexPage(releases, { sample = false, shots = new Set() } = {}) 
 <div class="section-head"><h2 id="choose">Choose your download</h2><span class="muted small">Click a SHA-256 value to select all of it, then copy.</span></div>
 ${signedNotice(lead)}${platformCards(lead)}</section>\n`;
     body += installSteps(lead);
-    body += `<div class="split dl-split section"><div class="main">${changesCard(lead)}</div><div class="side">${needCard(lead)}${helpCard()}</div></div>\n`;
+    body += `<div class="split dl-split section"><div class="main">${changesCard(lead)}</div><div class="side">${needCard(lead)}${helpCard('', history)}</div></div>\n`;
   }
   if (general && preview) {
     body += `<section class="section card soft preview" aria-labelledby="preview">
@@ -148,12 +148,12 @@ ${signedNotice(preview)}${fileTable(preview)}</section>\n`;
   }
   body += productShots(shots);
   const earlier = releases.filter((r) => r !== lead && r !== (general && preview ? preview : null)).slice(0, 3);
-  if (earlier.length) {
+  if (history && earlier.length) {
     body += `<section class="section" aria-labelledby="earlier">
 <div class="section-head"><h2 id="earlier">Earlier versions</h2><a class="btn secondary" href="releases/index.html">All releases</a></div>
 <div class="cols-3">${earlier.map((r) => `<a class="tile" href="releases/${esc(releaseSlug(r.tag))}/">${icon('list')}<span><strong>${esc(r.name)}</strong><span class="desc">${time(r.published)}${r.preview ? ' · preview' : ''}</span></span></a>`).join('\n')}</div>
 </section>\n`;
   }
   const title = lead ? `Download ONEOFFICEAUTOMATION ${versionOf(lead)} · ${SITE.title}` : SITE.title;
-  return shell({ title, current: 'home', hero: homeHero(lead, shots), body });
+  return shell({ title, current: 'home', hero: homeHero(lead, shots, history), body, history });
 }

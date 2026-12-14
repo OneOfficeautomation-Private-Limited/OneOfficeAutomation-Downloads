@@ -8,7 +8,7 @@ export { esc, href, longDay, size, svg } from './lib/html.mjs';
 export { notesHtml, splitNotes } from './lib/notes.mjs';
 export { releaseHref, releaseSlug, versionLine, versionOf } from './data/model.mjs';
 export { ASSET_V, SITE, TREE } from './components/shell.mjs';
-export { indexPage, SHOTS } from './pages/home.mjs';
+export { indexPage, releaseMailForm, SHOTS } from './pages/home.mjs';
 export { allPage, fileRows, listFilters } from './pages/releases.mjs';
 export { releasePage } from './pages/release.mjs';
 export { verifyPage } from './pages/verify.mjs';

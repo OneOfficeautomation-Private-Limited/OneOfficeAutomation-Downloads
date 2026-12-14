@@ -26,6 +26,16 @@ ${have.map(([id, t, d]) => `<div class="item-card"><div class="thumb"><img src="
 </div></section>\n`;
 }
 
+/** The sign-up for release e-mails: a plain form post to the licences portal, which sends a confirmation e-mail first.
+ *  The `website` field is a trap for bots: people never see it. */
+export function releaseMailForm(licenses = SITE.licenses) {
+  return `<section class="section" aria-labelledby="release-mail"><h2 id="release-mail">E-mail me about new releases</h2>
+<form class="signup" method="post" action="${esc(licenses)}/api/releases/subscribe"><label for="rm-email">E-mail address</label>
+<div class="signup-row"><input id="rm-email" type="email" name="email" required maxlength="254" autocomplete="email"><button class="btn" type="submit">Sign up</button></div>
+<span class="sr-only" aria-hidden="true"><label for="rm-website">Leave this empty</label><input id="rm-website" type="text" name="website" tabindex="-1" autocomplete="off"></span></form>
+<p class="muted small">One e-mail per new release, after you confirm your address. Every e-mail has a link to stop them.</p></section>\n`;
+}
+
 export function indexPage(releases, { sample = false, shots = new Set(), history = true } = {}) {
   const shown = history ? releases : releases.filter((r) => !r.preview);
   const latest = shown.find((r) => !r.preview) || null;
@@ -36,7 +46,7 @@ export function indexPage(releases, { sample = false, shots = new Set(), history
   const body = `${sample ? sampleNotice : ''}<section class="section first" aria-labelledby="releases">
 <div class="section-head"><h2 id="releases">${history ? 'Releases' : 'Latest release'}</h2><span class="small"><a href="verify.html">Verify a download</a> · <a href="releases.xml">Release feed</a></span></div>
 ${releaseTable(shown, { latest, linkVersion: history })}</section>
-${productShots(shots)}<p class="muted small for-scripts">For scripts: <a href="releases.json">releases.json</a>, <a href="latest.json">latest.json</a> and the <a href="releases.xml">release feed</a> (Atom).</p>\n`;
+${releaseMailForm()}${productShots(shots)}<p class="muted small for-scripts">For scripts: <a href="releases.json">releases.json</a>, <a href="latest.json">latest.json</a> and the <a href="releases.xml">release feed</a> (Atom).</p>\n`;
   const title = latest ? `Download ONEOFFICEAUTOMATION ${versionOf(latest)} · ${SITE.title}` : SITE.title;
   return shell({ title, current: 'home', hero, body, history, scripts: ['dl.js'] });
 }

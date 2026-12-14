@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { publicKey, readManifest, VENDOR_PUBLIC_KEY } from '../src/data/manifest.mjs';
 import { fetchReleases } from '../src/data/github.mjs';
-import { esc, href, indexPage, releasesJson } from '../src/site.mjs';
+import { esc, href, indexPage, releaseMailForm, releasesJson } from '../src/site.mjs';
 import { kindOf } from '../src/data/kinds.mjs';
 import { sampleGitHub, signManifest } from '../src/data/sample.mjs';
 import { build } from '../src/build.mjs';
@@ -78,6 +78,15 @@ test('names and links are escaped; only https becomes a link', () => {
   assert.ok(!html.includes('<img>'));
   assert.ok(!html.includes('javascript:'));
   assert.ok(!html.includes('data:x'));
+});
+
+test('the home page has the release e-mails sign-up, posting to the licences portal', () => {
+  const html = indexPage([], {});
+  assert.match(html, /<form class="signup" method="post" action="https:\/\/licenses\.oneofficeautomation\.com\/api\/releases\/subscribe">/);
+  assert.match(html, /name="email" required/);
+  // the bot trap is hidden from people and from the keyboard
+  assert.match(html, /<span class="sr-only" aria-hidden="true">[^]*name="website" tabindex="-1"/);
+  assert.match(releaseMailForm('https://lic.example.test'), /action="https:\/\/lic\.example\.test\/api\/releases\/subscribe"/);
 });
 
 test('file kinds: known files labelled, unknown ones kept under Other', () => {

@@ -122,3 +122,10 @@ button.copy:hover { background: var(--tint); }
 .ok-table time { white-space: nowrap; }
 .dl-get { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
 .dl-get svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* release e-mails sign-up (home page): the address and the button on one line, the button below it on a phone */
+.signup { max-width: 520px; }
+.signup label { display: block; font-weight: 600; margin-bottom: 6px; }
+.signup-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.signup-row input { flex: 1 1 240px; min-width: 0; }
+.signup + p { margin-top: 10px; }

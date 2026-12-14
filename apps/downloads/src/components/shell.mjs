@@ -19,6 +19,8 @@ export const ASSET_V = (() => {
 export const SITE = {
   title: 'ONEOFFICEAUTOMATION downloads',
   home: 'https://oneofficeautomation.com/',
+  // release e-mails: the sign-up form posts to the licences portal (its releasemail module)
+  licenses: (process.env.LICENSES_URL || 'https://licenses.oneofficeautomation.com').replace(/\/+$/, ''),
 };
 
 /** The site's tree in the shared frame (packages/portal-frame): its own pages only, no other portal. */

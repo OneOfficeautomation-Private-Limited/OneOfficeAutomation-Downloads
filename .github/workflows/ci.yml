@@ -21,6 +21,21 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Tests
         run: npm test
+      - name: Tests in another time zone (India, UTC+5:30; this catches dates read as local time)
+        env:
+          TZ: Asia/Kolkata
+        run: npm test
+      - name: Coverage floor (own code, lines)
+        env:
+          COVERAGE_MIN: "95"
+        run: |
+          for d in apps/downloads; do
+            echo "== $d"
+            (cd "$d" && node --test --test-concurrency=1 --experimental-test-coverage \
+              --test-coverage-exclude='test/**' --test-coverage-include='src/**' \
+              --test-coverage-include='scripts/**' --test-coverage-include='*.mjs' \
+              --test-coverage-lines="$COVERAGE_MIN" test/*.test.mjs) > /tmp/cov.txt 2>&1; c=$?; grep -aE 'all files|threshold' /tmp/cov.txt; [ $c = 0 ] || exit 1
+          done
       - name: Sample build (no GitHub calls)
         run: npm run build:sample
       - name: Single sign-on service tests
